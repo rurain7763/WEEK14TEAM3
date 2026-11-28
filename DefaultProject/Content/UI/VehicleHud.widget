@@ -1,0 +1,185 @@
+{
+    "DesignSize": [
+        1920.0,
+        1080.0
+    ],
+    "ParentClass": "UUserWidget",
+    "Root": {
+        "Children": [
+            {
+                "Class": "UTextBlock",
+                "Properties": {
+                    "AlignmentX": 1.0,
+                    "AlignmentY": 1.0,
+                    "Anchors": {
+                        "W": 1.0,
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "ColorAndOpacity": {
+                        "A": 1.0,
+                        "B": 1.0,
+                        "G": 1.0,
+                        "R": 1.0
+                    },
+                    "FontPath": "Engine/Fonts/Pretendard.json",
+                    "FontSize": 64.0,
+                    "Justification": 2,
+                    "Offsets": {
+                        "W": 0.0,
+                        "X": -40.0,
+                        "Y": -112.0,
+                        "Z": 0.0
+                    },
+                    "Text": "",
+                    "Visibility": 3,
+                    "WidgetName": "Speed",
+                    "bAutoSize": true
+                }
+            },
+            {
+                "Class": "UTextBlock",
+                "Properties": {
+                    "AlignmentX": 1.0,
+                    "AlignmentY": 1.0,
+                    "Anchors": {
+                        "W": 1.0,
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "ColorAndOpacity": {
+                        "A": 1.0,
+                        "B": 0.2,
+                        "G": 0.85,
+                        "R": 1.0
+                    },
+                    "FontPath": "Engine/Fonts/Pretendard.json",
+                    "FontSize": 40.0,
+                    "Justification": 2,
+                    "Offsets": {
+                        "W": 0.0,
+                        "X": -40.0,
+                        "Y": -64.0,
+                        "Z": 0.0
+                    },
+                    "Text": "",
+                    "Visibility": 3,
+                    "WidgetName": "Gear",
+                    "bAutoSize": true
+                }
+            },
+            {
+                "Class": "UProgressBar",
+                "Properties": {
+                    "AlignmentX": 1.0,
+                    "AlignmentY": 1.0,
+                    "Anchors": {
+                        "W": 1.0,
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "FillColorAndOpacity": {
+                        "A": 1.0,
+                        "B": 0.35,
+                        "G": 0.85,
+                        "R": 0.2
+                    },
+                    "Offsets": {
+                        "W": 16.0,
+                        "X": -40.0,
+                        "Y": -40.0,
+                        "Z": 380.0
+                    },
+                    "Percent": 0.0,
+                    "Visibility": 3,
+                    "WidgetName": "Rpm"
+                }
+            },
+            {
+                "Class": "UTextBlock",
+                "Properties": {
+                    "AlignmentX": 0.0,
+                    "AlignmentY": 0.0,
+                    "Anchors": {
+                        "W": 0.0,
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "ColorAndOpacity": {
+                        "A": 1.0,
+                        "B": 1.0,
+                        "G": 1.0,
+                        "R": 1.0
+                    },
+                    "FontPath": "Engine/Fonts/Pretendard.json",
+                    "FontSize": 30.0,
+                    "Justification": 0,
+                    "Offsets": {
+                        "W": 0.0,
+                        "X": 30.0,
+                        "Y": 24.0,
+                        "Z": 0.0
+                    },
+                    "Text": "",
+                    "Visibility": 3,
+                    "WidgetName": "Preset",
+                    "bAutoSize": true
+                }
+            },
+            {
+                "Class": "UTextBlock",
+                "Properties": {
+                    "AlignmentX": 0.5,
+                    "AlignmentY": 0.5,
+                    "Anchors": {
+                        "W": 0.78,
+                        "X": 0.5,
+                        "Y": 0.78,
+                        "Z": 0.5
+                    },
+                    "ColorAndOpacity": {
+                        "A": 1.0,
+                        "B": 0.2,
+                        "G": 0.35,
+                        "R": 1.0
+                    },
+                    "FontPath": "Engine/Fonts/Pretendard.json",
+                    "FontSize": 40.0,
+                    "Justification": 1,
+                    "Offsets": {
+                        "W": 0.0,
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Text": "",
+                    "Visibility": 3,
+                    "WidgetName": "Warning",
+                    "bAutoSize": true
+                }
+            }
+        ],
+        "Class": "UCanvasPanel",
+        "Properties": {
+            "Anchors": {
+                "W": 1.0,
+                "X": 0.0,
+                "Y": 0.0,
+                "Z": 1.0
+            },
+            "Offsets": {
+                "W": 0.0,
+                "X": 0.0,
+                "Y": 0.0,
+                "Z": 0.0
+            },
+            "Visibility": 3,
+            "WidgetName": "Root"
+        }
+    },
+    "Version": 2
+}

@@ -1,0 +1,2856 @@
+{
+    "ConstraintSetup": [
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "Spine02",
+                    "ConstraintBone2": "Hips",
+                    "JointName": "Spine02",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": 5.7220458984375e-06,
+                        "Y": 0.0,
+                        "Z": 12.221068382263184
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": -1.1175869119028903e-08,
+                        "Y": 1.1102229187460381e-15,
+                        "Z": 1.0
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": 1.0,
+                        "Y": -9.223815045089623e-10,
+                        "Z": 1.1175869119028903e-08
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "Spine01",
+                    "ConstraintBone2": "Spine02",
+                    "JointName": "Spine01",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": -5.7220458984375e-06,
+                        "Y": -4.547473508864641e-13,
+                        "Z": 12.221065521240234
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": 0.0,
+                        "Y": -1.1102229187460381e-15,
+                        "Z": 1.0
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": 1.0,
+                        "Y": -7.957083325571546e-10,
+                        "Z": 0.0
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "Head",
+                    "ConstraintBone2": "Spine01",
+                    "JointName": "Head",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": -3.814697265625e-06,
+                        "Y": -1.4648503565695137e-07,
+                        "Z": 28.462724685668945
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": 0.05428297817707062,
+                        "Y": 0.021313589066267014,
+                        "Z": 0.9982981085777283
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": 0.998267412185669,
+                        "Y": -0.023896196857094765,
+                        "Z": -0.05377112701535225
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "LeftShoulder",
+                    "ConstraintBone2": "Spine01",
+                    "JointName": "LeftShoulder",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": 0.06431198120117188,
+                        "Y": -4.038608074188232,
+                        "Z": 18.510160446166992
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": -0.5334336757659912,
+                        "Y": -0.8452335596084595,
+                        "Z": -0.03207466006278992
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": -0.05968158692121506,
+                        "Y": -0.00021466679754666984,
+                        "Z": 0.9982175230979919
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "LeftArm",
+                    "ConstraintBone2": "LeftShoulder",
+                    "JointName": "LeftArm",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": -5.7460740208625793e-05,
+                        "Y": -0.0001239776611328125,
+                        "Z": 19.112422943115234
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": -0.871698260307312,
+                        "Y": -0.40353983640670776,
+                        "Z": 0.27802470326423645
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": 0.39830315113067627,
+                        "Y": -0.9139528870582581,
+                        "Z": -0.07774921506643295
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "LeftForeArm",
+                    "ConstraintBone2": "LeftArm",
+                    "JointName": "LeftForeArm",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": 0.0001888275146484375,
+                        "Y": 6.866455078125e-05,
+                        "Z": 26.723379135131836
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": 0.021308688446879387,
+                        "Y": 0.06745017319917679,
+                        "Z": 0.9974951148033142
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": 0.986703097820282,
+                        "Y": -0.16221876442432404,
+                        "Z": -0.010108948685228825
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "RightShoulder",
+                    "ConstraintBone2": "Spine01",
+                    "JointName": "RightShoulder",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": -0.06307029724121094,
+                        "Y": 3.9609060287475586,
+                        "Z": 17.33547019958496
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": -0.2828294336795807,
+                        "Y": 0.9590194821357727,
+                        "Z": -0.01700637862086296
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": -0.05963609740138054,
+                        "Y": 0.00011387404811102897,
+                        "Z": 0.9982202649116516
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "RightArm",
+                    "ConstraintBone2": "RightShoulder",
+                    "JointName": "RightArm",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": -9.537674486637115e-06,
+                        "Y": 2.86102294921875e-05,
+                        "Z": 16.520875930786133
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": -0.9026965498924255,
+                        "Y": 0.15847992897033691,
+                        "Z": 0.40002909302711487
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": 0.27963995933532715,
+                        "Y": 0.922666609287262,
+                        "Z": 0.26549553871154785
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "RightForeArm",
+                    "ConstraintBone2": "RightArm",
+                    "JointName": "RightForeArm",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": -7.2479248046875e-05,
+                        "Y": 6.29425048828125e-05,
+                        "Z": 25.37843132019043
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": 0.1560274064540863,
+                        "Y": -0.1549406796693802,
+                        "Z": 0.9755249619483948
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": 0.9435577988624573,
+                        "Y": 0.315495103597641,
+                        "Z": -0.10080505162477493
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "LeftUpLeg",
+                    "ConstraintBone2": "Hips",
+                    "JointName": "LeftUpLeg",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": 0.6321048736572266,
+                        "Y": -10.972749710083008,
+                        "Z": -10.512450218200684
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": 0.07181549072265625,
+                        "Y": -0.11666204780340195,
+                        "Z": -0.9905717968940735
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": -0.9913987517356873,
+                        "Y": -0.11729156225919724,
+                        "Z": -0.058061737567186356
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "LeftLeg",
+                    "ConstraintBone2": "LeftUpLeg",
+                    "JointName": "LeftLeg",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": 1.9073486328125e-05,
+                        "Y": 3.814697265625e-06,
+                        "Z": 42.41896438598633
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": 0.22622781991958618,
+                        "Y": 0.1038597822189331,
+                        "Z": 0.9685216546058655
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": 0.9707534909248352,
+                        "Y": 0.0579955130815506,
+                        "Z": -0.2329683154821396
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "LeftFoot",
+                    "ConstraintBone2": "LeftLeg",
+                    "JointName": "LeftFoot",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": 0.00018310546875,
+                        "Y": 1.33514404296875e-05,
+                        "Z": 41.87696075439453
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": -0.8919463753700256,
+                        "Y": -0.16291144490242004,
+                        "Z": 0.4217718839645386
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": 0.4513397514820099,
+                        "Y": -0.37632882595062256,
+                        "Z": 0.8091163635253906
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "RightUpLeg",
+                    "ConstraintBone2": "Hips",
+                    "JointName": "RightUpLeg",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": 0.6227684020996094,
+                        "Y": 10.958913803100586,
+                        "Z": -10.357291221618652
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": 0.07198184728622437,
+                        "Y": 0.11871043592691422,
+                        "Z": -0.9903163313865662
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": -0.9911725521087646,
+                        "Y": 0.11934595555067062,
+                        "Z": -0.057737935334444046
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "RightLeg",
+                    "ConstraintBone2": "RightUpLeg",
+                    "JointName": "RightLeg",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": -9.5367431640625e-06,
+                        "Y": -9.34600830078125e-05,
+                        "Z": 41.80419921875
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": 0.2225172370672226,
+                        "Y": -0.13391172885894775,
+                        "Z": 0.965688169002533
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": 0.9686782360076904,
+                        "Y": -0.08161599934101105,
+                        "Z": -0.23452389240264893
+                    }
+                }
+            }
+        },
+        {
+            "Properties": {
+                "DefaultInstance": {
+                    "ConstraintBone1": "RightFoot",
+                    "ConstraintBone2": "RightLeg",
+                    "JointName": "RightFoot",
+                    "Pos1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "Pos2": {
+                        "X": -0.0001220703125,
+                        "Y": 1.9073486328125e-05,
+                        "Z": 42.2456169128418
+                    },
+                    "PriAxis1": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 1.0
+                    },
+                    "PriAxis2": {
+                        "X": -0.8887583613395691,
+                        "Y": 0.1957494020462036,
+                        "Z": 0.4144764244556427
+                    },
+                    "ProfileInstance": {
+                        "AngularBreakThreshold": 500.0,
+                        "AngularDrive": {
+                            "OrientationTarget": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "SlerpDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "ConeLimit": {
+                            "Swing1LimitDegrees": 45.0,
+                            "Swing1Motion": "ACM_Limited",
+                            "Swing2LimitDegrees": 45.0,
+                            "Swing2Motion": "ACM_Limited"
+                        },
+                        "LinearBreakThreshold": 300.0,
+                        "LinearDrive": {
+                            "PositionTarget": {
+                                "X": 0.0,
+                                "Y": 0.0,
+                                "Z": 0.0
+                            },
+                            "XDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "YDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            },
+                            "ZDrive": {
+                                "Damping": 1.0,
+                                "MaxForce": 0.0,
+                                "Stiffness": 50.0,
+                                "bEnablePositionDrive": false
+                            }
+                        },
+                        "LinearLimit": {
+                            "Limit": 0.0,
+                            "XMotion": "LCM_Locked",
+                            "YMotion": "LCM_Locked",
+                            "ZMotion": "LCM_Locked"
+                        },
+                        "ProjectionAngularTolerance": 180.0,
+                        "ProjectionLinearTolerance": 5.0,
+                        "TwistLimit": {
+                            "TwistLimitDegrees": 45.0,
+                            "TwistMotion": "ACM_Limited"
+                        },
+                        "bAngularBreakable": false,
+                        "bDisableCollision": true,
+                        "bEnableProjection": true,
+                        "bLinearBreakable": false
+                    },
+                    "SecAxis1": {
+                        "X": 1.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "SecAxis2": {
+                        "X": 0.4536018371582031,
+                        "Y": 0.505756676197052,
+                        "Z": 0.7337952852249146
+                    }
+                }
+            }
+        }
+    ],
+    "PreviewMeshPath": "FBX/knight-animated/knight-animated.skeletalmesh",
+    "Properties": {
+        "CollisionDisableTable": [
+            {
+                "BodyIndex1": 0,
+                "BodyIndex2": 1
+            },
+            {
+                "BodyIndex1": 0,
+                "BodyIndex2": 2
+            },
+            {
+                "BodyIndex1": 0,
+                "BodyIndex2": 5
+            },
+            {
+                "BodyIndex1": 0,
+                "BodyIndex2": 8
+            },
+            {
+                "BodyIndex1": 0,
+                "BodyIndex2": 10
+            },
+            {
+                "BodyIndex1": 0,
+                "BodyIndex2": 13
+            },
+            {
+                "BodyIndex1": 1,
+                "BodyIndex2": 2
+            },
+            {
+                "BodyIndex1": 1,
+                "BodyIndex2": 4
+            },
+            {
+                "BodyIndex1": 1,
+                "BodyIndex2": 5
+            },
+            {
+                "BodyIndex1": 1,
+                "BodyIndex2": 7
+            },
+            {
+                "BodyIndex1": 1,
+                "BodyIndex2": 8
+            },
+            {
+                "BodyIndex1": 1,
+                "BodyIndex2": 10
+            },
+            {
+                "BodyIndex1": 1,
+                "BodyIndex2": 13
+            },
+            {
+                "BodyIndex1": 2,
+                "BodyIndex2": 3
+            },
+            {
+                "BodyIndex1": 2,
+                "BodyIndex2": 4
+            },
+            {
+                "BodyIndex1": 2,
+                "BodyIndex2": 5
+            },
+            {
+                "BodyIndex1": 2,
+                "BodyIndex2": 7
+            },
+            {
+                "BodyIndex1": 2,
+                "BodyIndex2": 8
+            },
+            {
+                "BodyIndex1": 2,
+                "BodyIndex2": 10
+            },
+            {
+                "BodyIndex1": 3,
+                "BodyIndex2": 4
+            },
+            {
+                "BodyIndex1": 3,
+                "BodyIndex2": 5
+            },
+            {
+                "BodyIndex1": 3,
+                "BodyIndex2": 7
+            },
+            {
+                "BodyIndex1": 3,
+                "BodyIndex2": 8
+            },
+            {
+                "BodyIndex1": 4,
+                "BodyIndex2": 5
+            },
+            {
+                "BodyIndex1": 4,
+                "BodyIndex2": 7
+            },
+            {
+                "BodyIndex1": 4,
+                "BodyIndex2": 8
+            },
+            {
+                "BodyIndex1": 4,
+                "BodyIndex2": 10
+            },
+            {
+                "BodyIndex1": 5,
+                "BodyIndex2": 6
+            },
+            {
+                "BodyIndex1": 5,
+                "BodyIndex2": 7
+            },
+            {
+                "BodyIndex1": 5,
+                "BodyIndex2": 8
+            },
+            {
+                "BodyIndex1": 5,
+                "BodyIndex2": 10
+            },
+            {
+                "BodyIndex1": 5,
+                "BodyIndex2": 13
+            },
+            {
+                "BodyIndex1": 6,
+                "BodyIndex2": 10
+            },
+            {
+                "BodyIndex1": 7,
+                "BodyIndex2": 8
+            },
+            {
+                "BodyIndex1": 8,
+                "BodyIndex2": 9
+            },
+            {
+                "BodyIndex1": 8,
+                "BodyIndex2": 10
+            },
+            {
+                "BodyIndex1": 8,
+                "BodyIndex2": 13
+            },
+            {
+                "BodyIndex1": 9,
+                "BodyIndex2": 13
+            },
+            {
+                "BodyIndex1": 10,
+                "BodyIndex2": 11
+            },
+            {
+                "BodyIndex1": 10,
+                "BodyIndex2": 13
+            },
+            {
+                "BodyIndex1": 10,
+                "BodyIndex2": 14
+            },
+            {
+                "BodyIndex1": 11,
+                "BodyIndex2": 12
+            },
+            {
+                "BodyIndex1": 11,
+                "BodyIndex2": 13
+            },
+            {
+                "BodyIndex1": 11,
+                "BodyIndex2": 14
+            },
+            {
+                "BodyIndex1": 11,
+                "BodyIndex2": 15
+            },
+            {
+                "BodyIndex1": 12,
+                "BodyIndex2": 14
+            },
+            {
+                "BodyIndex1": 13,
+                "BodyIndex2": 14
+            },
+            {
+                "BodyIndex1": 14,
+                "BodyIndex2": 15
+            }
+        ]
+    },
+    "SkeletalBodySetups": [
+        {
+            "BoneName": "Hips",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": -1.4170000553131104,
+                                "Y": 0.0,
+                                "Z": 5.7129998207092285
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 6.573512554168701,
+                            "Name": "Pelvis",
+                            "Radius": 16.057788848876953,
+                            "Rotation": {
+                                "Pitch": -91.72000122070313,
+                                "Roll": -90.0,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "Spine02",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": -5.251999855041504,
+                                "Y": 0.0,
+                                "Z": 7.285999774932861
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 9.0,
+                            "Name": "Waist",
+                            "Radius": 12.699999809265137,
+                            "Rotation": {
+                                "Pitch": -91.70600128173828,
+                                "Roll": -90.0,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "Spine01",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": -10.704999923706055,
+                                "Y": 0.0,
+                                "Z": 10.765999794006348
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 14.0,
+                            "Name": "Chest",
+                            "Radius": 14.399999618530273,
+                            "Rotation": {
+                                "Pitch": -91.69400024414063,
+                                "Roll": -90.0,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "Head",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": -6.0,
+                                "Y": 0.0,
+                                "Z": 9.0
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 12.041999816894531,
+                            "Name": "Helmet",
+                            "Radius": 8.5,
+                            "Rotation": {
+                                "Pitch": -4.763999938964844,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "LeftShoulder",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [
+                        {
+                            "Center": {
+                                "X": -0.08500000089406967,
+                                "Y": 2.9749999046325684,
+                                "Z": 17.21500015258789
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Name": "LeftPauldron",
+                            "Radius": 9.399999618530273,
+                            "bContributeToMass": true
+                        }
+                    ],
+                    "SphylElems": []
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "LeftArm",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": -3.5,
+                                "Y": -2.0,
+                                "Z": 14.0
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 16.0,
+                            "Name": "LeftUpperArm",
+                            "Radius": 9.0,
+                            "Rotation": {
+                                "Pitch": 0.0,
+                                "Roll": 0.0,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "LeftForeArm",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": -3.200000047683716,
+                                "Y": -2.299999952316284,
+                                "Z": 15.5
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 23.1560001373291,
+                            "Name": "LeftForearm",
+                            "Radius": 6.5,
+                            "Rotation": {
+                                "Pitch": 5.956999778747559,
+                                "Roll": 2.9709999561309814,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "RightShoulder",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [
+                        {
+                            "Center": {
+                                "X": 0.5789999961853027,
+                                "Y": -6.870999813079834,
+                                "Z": 15.62600040435791
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Name": "RightPauldron",
+                            "Radius": 9.399999618530273,
+                            "bContributeToMass": true
+                        }
+                    ],
+                    "SphylElems": []
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "RightArm",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": -3.799999952316284,
+                                "Y": -0.25,
+                                "Z": 14.0
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 16.09000015258789,
+                            "Name": "RightUpperArm",
+                            "Radius": 9.0,
+                            "Rotation": {
+                                "Pitch": 2.861999988555908,
+                                "Roll": 5.348999977111816,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "RightForeArm",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": -3.4000000953674316,
+                                "Y": 1.0,
+                                "Z": 15.5
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 23.58099937438965,
+                            "Name": "RightForearm",
+                            "Radius": 7.0,
+                            "Rotation": {
+                                "Pitch": 11.788000106811523,
+                                "Roll": -4.864999771118164,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "LeftUpLeg",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": 1.899999976158142,
+                                "Y": 2.5,
+                                "Z": 17.75
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 31.67300033569336,
+                            "Name": "LeftThigh",
+                            "Radius": 12.5,
+                            "Rotation": {
+                                "Pitch": 2.5450000762939453,
+                                "Roll": -5.434999942779541,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "LeftLeg",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": 2.6500000953674316,
+                                "Y": 2.75,
+                                "Z": 24.0
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 38.145999908447266,
+                            "Name": "LeftShin",
+                            "Radius": 7.699999809265137,
+                            "Rotation": {
+                                "Pitch": -4.9629998207092285,
+                                "Roll": 0.7509999871253967,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "LeftFoot",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": -2.1440000534057617,
+                                "Y": -0.47699999809265137,
+                                "Z": 11.484999656677246
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 17.371000289916992,
+                            "Name": "LeftBoot",
+                            "Radius": 5.0,
+                            "Rotation": {
+                                "Pitch": -30.549999237060547,
+                                "Roll": 18.19700050354004,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "RightUpLeg",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": 1.350000023841858,
+                                "Y": -3.5,
+                                "Z": 17.75
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 31.535999298095703,
+                            "Name": "RightThigh",
+                            "Radius": 12.0,
+                            "Rotation": {
+                                "Pitch": -2.7260000705718994,
+                                "Roll": 0.3630000054836273,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "RightLeg",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": 2.0999999046325684,
+                                "Y": -2.200000047683716,
+                                "Z": 24.0
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 38.10900115966797,
+                            "Name": "RightShin",
+                            "Radius": 8.0,
+                            "Rotation": {
+                                "Pitch": -3.614000082015991,
+                                "Roll": -2.4059998989105225,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        },
+        {
+            "BoneName": "RightFoot",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": -1.3960000276565552,
+                                "Y": 1.3049999475479126,
+                                "Z": 12.024999618530273
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 17.277000427246094,
+                            "Name": "RightBoot",
+                            "Radius": 5.0,
+                            "Rotation": {
+                                "Pitch": -30.256999969482422,
+                                "Roll": -18.299999237060547,
+                                "Yaw": 0.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.10000000149011612,
+                    "COMNudge": {
+                        "X": 0.0,
+                        "Y": 0.0,
+                        "Z": 0.0
+                    },
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "InertiaTensorScale": {
+                        "X": 1.0,
+                        "Y": 1.0,
+                        "Z": 1.0
+                    },
+                    "LinearDamping": 0.05000000074505806,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 16,
+                    "VelocitySolverIterationCount": 4,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        }
+    ]
+}

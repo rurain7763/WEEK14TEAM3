@@ -1,0 +1,498 @@
+{
+    "DesignSize": [
+        1920.0,
+        1080.0
+    ],
+    "ParentClass": "UUserWidget",
+    "Root": {
+        "Children": [
+            {
+                "Class": "UImage",
+                "Properties": {
+                    "AlignmentX": 1.0,
+                    "AlignmentY": 0.0,
+                    "Anchors": {
+                        "W": 0,
+                        "X": 1,
+                        "Y": 0,
+                        "Z": 1
+                    },
+                    "ColorAndOpacity": {
+                        "A": 0.65,
+                        "B": 0.03,
+                        "G": 0.02,
+                        "R": 0.02
+                    },
+                    "Offsets": {
+                        "W": 180,
+                        "X": -20,
+                        "Y": 20,
+                        "Z": 330
+                    },
+                    "TexturePath": "",
+                    "Visibility": 3,
+                    "WidgetName": "InfoBack",
+                    "ZOrder": -1
+                }
+            },
+            {
+                "Class": "UTextBlock",
+                "Properties": {
+                    "AlignmentX": 0.5,
+                    "AlignmentY": 0.5,
+                    "Anchors": {
+                        "W": 0.4,
+                        "X": 0.5,
+                        "Y": 0.4,
+                        "Z": 0.5
+                    },
+                    "ColorAndOpacity": {
+                        "A": 1,
+                        "B": 1,
+                        "G": 1,
+                        "R": 1
+                    },
+                    "FontPath": "Engine/Fonts/Pretendard.json",
+                    "FontSize": 200,
+                    "Justification": 1,
+                    "Offsets": {
+                        "W": 0.0,
+                        "X": 0,
+                        "Y": 0,
+                        "Z": 0.0
+                    },
+                    "Text": "",
+                    "Visibility": 3,
+                    "WidgetName": "Countdown",
+                    "bAutoSize": true
+                }
+            },
+            {
+                "Class": "UTextBlock",
+                "Properties": {
+                    "AlignmentX": 0.0,
+                    "AlignmentY": 0,
+                    "Anchors": {
+                        "W": 0,
+                        "X": 1,
+                        "Y": 0,
+                        "Z": 1
+                    },
+                    "ColorAndOpacity": {
+                        "A": 1,
+                        "B": 1,
+                        "G": 1,
+                        "R": 1
+                    },
+                    "FontPath": "Engine/Fonts/Pretendard.json",
+                    "FontSize": 56,
+                    "Justification": 0,
+                    "Offsets": {
+                        "W": 0.0,
+                        "X": -310.0,
+                        "Y": 30.0,
+                        "Z": 0.0
+                    },
+                    "Text": "0:00.000",
+                    "Visibility": 3,
+                    "WidgetName": "LapTime",
+                    "bAutoSize": true
+                }
+            },
+            {
+                "Class": "UTextBlock",
+                "Properties": {
+                    "AlignmentX": 1,
+                    "AlignmentY": 0,
+                    "Anchors": {
+                        "W": 0,
+                        "X": 1,
+                        "Y": 0,
+                        "Z": 1
+                    },
+                    "ColorAndOpacity": {
+                        "A": 1.0,
+                        "B": 0.95,
+                        "G": 0.88,
+                        "R": 0.85
+                    },
+                    "FontPath": "Engine/Fonts/Pretendard.json",
+                    "FontSize": 34,
+                    "Justification": 2,
+                    "Offsets": {
+                        "W": 0.0,
+                        "X": -40,
+                        "Y": 102,
+                        "Z": 0.0
+                    },
+                    "Text": "",
+                    "Visibility": 3,
+                    "WidgetName": "Lap",
+                    "bAutoSize": true
+                }
+            },
+            {
+                "Class": "UTextBlock",
+                "Properties": {
+                    "AlignmentX": 1,
+                    "AlignmentY": 0,
+                    "Anchors": {
+                        "W": 0,
+                        "X": 1,
+                        "Y": 0,
+                        "Z": 1
+                    },
+                    "ColorAndOpacity": {
+                        "A": 1.0,
+                        "B": 0.2,
+                        "G": 0.82,
+                        "R": 1.0
+                    },
+                    "FontPath": "Engine/Fonts/Pretendard.json",
+                    "FontSize": 34,
+                    "Justification": 2,
+                    "Offsets": {
+                        "W": 0.0,
+                        "X": -40,
+                        "Y": 146,
+                        "Z": 0.0
+                    },
+                    "Text": "",
+                    "Visibility": 3,
+                    "WidgetName": "Position",
+                    "bAutoSize": true
+                }
+            },
+            {
+                "Children": [
+                    {
+                        "Class": "UImage",
+                        "Properties": {
+                            "AlignmentX": 0,
+                            "AlignmentY": 0,
+                            "Anchors": {
+                                "W": 1,
+                                "X": 0,
+                                "Y": 0,
+                                "Z": 1
+                            },
+                            "ColorAndOpacity": {
+                                "A": 0.9,
+                                "B": 0.06,
+                                "G": 0.04,
+                                "R": 0.03
+                            },
+                            "Offsets": {
+                                "W": 0,
+                                "X": 0,
+                                "Y": 0,
+                                "Z": 0
+                            },
+                            "TexturePath": "",
+                            "Visibility": 3,
+                            "WidgetName": "ResultsBack"
+                        }
+                    },
+                    {
+                        "Class": "UImage",
+                        "Properties": {
+                            "AlignmentX": 0.5,
+                            "AlignmentY": 0,
+                            "Anchors": {
+                                "W": 0,
+                                "X": 0.5,
+                                "Y": 0,
+                                "Z": 0.5
+                            },
+                            "ColorAndOpacity": {
+                                "A": 1.0,
+                                "B": 0.06,
+                                "G": 0.08,
+                                "R": 0.88
+                            },
+                            "Offsets": {
+                                "W": 10,
+                                "X": 0,
+                                "Y": 0,
+                                "Z": 760
+                            },
+                            "TexturePath": "",
+                            "Visibility": 3,
+                            "WidgetName": "ResultsStripe"
+                        }
+                    },
+                    {
+                        "Class": "UTextBlock",
+                        "Properties": {
+                            "AlignmentX": 0.5,
+                            "AlignmentY": 0,
+                            "Anchors": {
+                                "W": 0,
+                                "X": 0.5,
+                                "Y": 0,
+                                "Z": 0.5
+                            },
+                            "ColorAndOpacity": {
+                                "A": 1,
+                                "B": 1,
+                                "G": 1,
+                                "R": 1
+                            },
+                            "FontPath": "Engine/Fonts/Pretendard.json",
+                            "FontSize": 52,
+                            "Justification": 1,
+                            "Offsets": {
+                                "W": 0.0,
+                                "X": 0,
+                                "Y": 40,
+                                "Z": 0.0
+                            },
+                            "Text": "레이스 결과",
+                            "Visibility": 3,
+                            "WidgetName": "ResultsTitle",
+                            "bAutoSize": true
+                        }
+                    },
+                    {
+                        "Class": "UTextBlock",
+                        "Properties": {
+                            "AlignmentX": 0.5,
+                            "AlignmentY": 0,
+                            "Anchors": {
+                                "W": 0,
+                                "X": 0.5,
+                                "Y": 0,
+                                "Z": 0.5
+                            },
+                            "ColorAndOpacity": {
+                                "A": 1.0,
+                                "B": 0.2,
+                                "G": 0.82,
+                                "R": 1.0
+                            },
+                            "FontPath": "Engine/Fonts/Pretendard.json",
+                            "FontSize": 130,
+                            "Justification": 1,
+                            "Offsets": {
+                                "W": 0.0,
+                                "X": 0,
+                                "Y": 110,
+                                "Z": 0.0
+                            },
+                            "Text": "P1",
+                            "Visibility": 3,
+                            "WidgetName": "ResultPosition",
+                            "bAutoSize": true
+                        }
+                    },
+                    {
+                        "Class": "UTextBlock",
+                        "Properties": {
+                            "AlignmentX": 0.5,
+                            "AlignmentY": 0,
+                            "Anchors": {
+                                "W": 0,
+                                "X": 0.5,
+                                "Y": 0,
+                                "Z": 0.5
+                            },
+                            "ColorAndOpacity": {
+                                "A": 1,
+                                "B": 1,
+                                "G": 1,
+                                "R": 1
+                            },
+                            "FontPath": "Engine/Fonts/Pretendard.json",
+                            "FontSize": 46,
+                            "Justification": 1,
+                            "Offsets": {
+                                "W": 0.0,
+                                "X": 0,
+                                "Y": 280,
+                                "Z": 0.0
+                            },
+                            "Text": "",
+                            "Visibility": 3,
+                            "WidgetName": "ResultTime",
+                            "bAutoSize": true
+                        }
+                    },
+                    {
+                        "Class": "UTextBlock",
+                        "Properties": {
+                            "AlignmentX": 0.5,
+                            "AlignmentY": 0,
+                            "Anchors": {
+                                "W": 0,
+                                "X": 0.5,
+                                "Y": 0,
+                                "Z": 0.5
+                            },
+                            "ColorAndOpacity": {
+                                "A": 1.0,
+                                "B": 0.85,
+                                "G": 0.78,
+                                "R": 0.75
+                            },
+                            "FontPath": "Engine/Fonts/Pretendard.json",
+                            "FontSize": 30,
+                            "Justification": 1,
+                            "Offsets": {
+                                "W": 0.0,
+                                "X": 0,
+                                "Y": 345,
+                                "Z": 0.0
+                            },
+                            "Text": "",
+                            "Visibility": 3,
+                            "WidgetName": "ResultDetail",
+                            "bAutoSize": true
+                        }
+                    },
+                    {
+                        "Children": [
+                            {
+                                "Class": "UTextBlock",
+                                "Properties": {
+                                    "AlignmentX": 0.5,
+                                    "AlignmentY": 0.5,
+                                    "Anchors": {
+                                        "W": 0.5,
+                                        "X": 0.5,
+                                        "Y": 0.5,
+                                        "Z": 0.5
+                                    },
+                                    "ColorAndOpacity": {
+                                        "A": 1,
+                                        "B": 1,
+                                        "G": 1,
+                                        "R": 1
+                                    },
+                                    "FontPath": "Engine/Fonts/Pretendard.json",
+                                    "FontSize": 38,
+                                    "Justification": 1,
+                                    "Offsets": {
+                                        "W": 0.0,
+                                        "X": 0,
+                                        "Y": 0,
+                                        "Z": 0.0
+                                    },
+                                    "Text": "다시하기",
+                                    "Visibility": 3,
+                                    "WidgetName": "RestartLabel",
+                                    "bAutoSize": true
+                                }
+                            }
+                        ],
+                        "Class": "UButton",
+                        "Properties": {
+                            "AlignmentX": 0.5,
+                            "AlignmentY": 1.0,
+                            "Anchors": {
+                                "W": 1,
+                                "X": 0.5,
+                                "Y": 1,
+                                "Z": 0.5
+                            },
+                            "HoveredColor": {
+                                "A": 1.0,
+                                "B": 0.15,
+                                "G": 0.2,
+                                "R": 0.92
+                            },
+                            "NormalColor": {
+                                "A": 0.95,
+                                "B": 0.08,
+                                "G": 0.1,
+                                "R": 0.78
+                            },
+                            "Offsets": {
+                                "W": 80,
+                                "X": 0,
+                                "Y": -64,
+                                "Z": 320
+                            },
+                            "PressedColor": {
+                                "A": 1.0,
+                                "B": 0.2,
+                                "G": 0.6,
+                                "R": 1.0
+                            },
+                            "Visibility": 0,
+                            "WidgetName": "RestartButton"
+                        }
+                    },
+                    {
+                        "Class": "UTextBlock",
+                        "Properties": {
+                            "AlignmentX": 0.5,
+                            "AlignmentY": 1,
+                            "Anchors": {
+                                "W": 1,
+                                "X": 0.5,
+                                "Y": 1,
+                                "Z": 0.5
+                            },
+                            "ColorAndOpacity": {
+                                "A": 1.0,
+                                "B": 0.68,
+                                "G": 0.62,
+                                "R": 0.6
+                            },
+                            "FontPath": "Engine/Fonts/Pretendard.json",
+                            "FontSize": 22,
+                            "Justification": 1,
+                            "Offsets": {
+                                "W": 0.0,
+                                "X": 0,
+                                "Y": -24,
+                                "Z": 0.0
+                            },
+                            "Text": "Enter 키로도 다시 시작합니다",
+                            "Visibility": 3,
+                            "WidgetName": "ResultHint",
+                            "bAutoSize": true
+                        }
+                    }
+                ],
+                "Class": "UCanvasPanel",
+                "Properties": {
+                    "AlignmentX": 0.5,
+                    "AlignmentY": 0.5,
+                    "Anchors": {
+                        "W": 0.5,
+                        "X": 0.5,
+                        "Y": 0.5,
+                        "Z": 0.5
+                    },
+                    "Offsets": {
+                        "W": 560,
+                        "X": 0,
+                        "Y": 0,
+                        "Z": 760
+                    },
+                    "Visibility": 1,
+                    "WidgetName": "Results"
+                }
+            }
+        ],
+        "Class": "UCanvasPanel",
+        "Properties": {
+            "Anchors": {
+                "W": 1,
+                "X": 0,
+                "Y": 0,
+                "Z": 1
+            },
+            "Offsets": {
+                "W": 0,
+                "X": 0,
+                "Y": 0,
+                "Z": 0
+            },
+            "Visibility": 0,
+            "WidgetName": "Root"
+        }
+    },
+    "Version": 2
+}

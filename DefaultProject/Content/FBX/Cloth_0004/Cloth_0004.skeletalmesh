@@ -1,0 +1,272 @@
+{
+    "BakedMeshPath": "Content/FBX/Cloth_0004/Cloth_0004.fbx.bin",
+    "ClothingAssets": [
+        {
+            "CollisionPhysicsAssetPath": "",
+            "CollisionThickness": 0.5,
+            "Config": {
+                "BendingStiffness": 0.10000000149011612,
+                "Damping": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                },
+                "Friction": 0.20000000298023224,
+                "GravityZ": -980.0,
+                "HorizontalStiffness": 1.0,
+                "MaxVirtualParticleSubdivisions": 16,
+                "ShearingStiffness": 1.0,
+                "SolverFrequency": 120.0,
+                "Stiffness": 1.0,
+                "VerticalStiffness": 1.0,
+                "VirtualParticleSpacing": 10.0,
+                "bEnableContinuousCollision": false,
+                "bEnableVirtualParticles": true
+            },
+            "Id": "52C3D53BD62B544532EDA2F83C87C19A",
+            "LODs": [
+                {
+                    "MaxDistances": [
+                        500.0,
+                        500.0,
+                        500.0,
+                        500.0,
+                        500.0,
+                        500.0,
+                        500.0,
+                        500.0,
+                        500.0
+                    ],
+                    "RenderToSimVertex": [
+                        0,
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6,
+                        7,
+                        8
+                    ],
+                    "RestPositions": [
+                        {
+                            "X": -100.0,
+                            "Y": -100.0,
+                            "Z": -1.6292067812173627e-05
+                        },
+                        {
+                            "X": 0.0,
+                            "Y": 0.0,
+                            "Z": 0.0
+                        },
+                        {
+                            "X": -100.0,
+                            "Y": 0.0,
+                            "Z": -1.6292067812173627e-05
+                        },
+                        {
+                            "X": 0.0,
+                            "Y": -100.0,
+                            "Z": 0.0
+                        },
+                        {
+                            "X": 0.0,
+                            "Y": 100.0,
+                            "Z": 0.0
+                        },
+                        {
+                            "X": -100.0,
+                            "Y": 100.0,
+                            "Z": -1.6292067812173627e-05
+                        },
+                        {
+                            "X": 100.0,
+                            "Y": 100.0,
+                            "Z": 1.6292067812173627e-05
+                        },
+                        {
+                            "X": 100.0,
+                            "Y": 0.0,
+                            "Z": 1.6292067812173627e-05
+                        },
+                        {
+                            "X": 100.0,
+                            "Y": -100.0,
+                            "Z": 1.6292067812173627e-05
+                        }
+                    ],
+                    "SkinWeights": [
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        }
+                    ],
+                    "SourceRenderLOD": 0,
+                    "SourceSectionIndex": 0,
+                    "SourceSectionSignature": "b440364fbf809607",
+                    "TriangleIndices": [
+                        0,
+                        1,
+                        2,
+                        1,
+                        0,
+                        3,
+                        2,
+                        4,
+                        5,
+                        4,
+                        2,
+                        1,
+                        1,
+                        6,
+                        4,
+                        6,
+                        1,
+                        7,
+                        3,
+                        7,
+                        1,
+                        7,
+                        3,
+                        8
+                    ]
+                }
+            ],
+            "Name": "Cloth 1",
+            "bUsePhysicsAssetCollision": false
+        }
+    ],
+    "ClothingBindings": [
+        {
+            "ClothLODIndex": 0,
+            "ClothingAssetId": "52C3D53BD62B544532EDA2F83C87C19A",
+            "Enabled": true,
+            "RenderLOD": 0,
+            "SectionIndex": 0,
+            "SectionSignature": "b440364fbf809607"
+        }
+    ],
+    "Version": 1
+}

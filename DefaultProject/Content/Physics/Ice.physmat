@@ -1,0 +1,12 @@
+{
+    "Object": {
+        "Properties": {
+            "Density": 1.0,
+            "Friction": 0.05,
+            "Restitution": 0.05,
+            "StaticFriction": 0.05,
+            "TireFrictionScale": 0.15
+        }
+    },
+    "PhysicalMaterialVersion": 1
+}

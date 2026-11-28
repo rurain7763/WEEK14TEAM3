@@ -1,0 +1,149 @@
+{
+    "BakedMeshPath": "Content/FBX/Cloth_0001/Cloth_0001.fbx.bin",
+    "ClothingAssets": [
+        {
+            "CollisionPhysicsAssetPath": "",
+            "CollisionThickness": 0.5,
+            "Config": {
+                "BendingStiffness": 0.10000000149011612,
+                "Damping": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                },
+                "Friction": 0.20000000298023224,
+                "GravityZ": -980.0,
+                "HorizontalStiffness": 1.0,
+                "MaxVirtualParticleSubdivisions": 16,
+                "ShearingStiffness": 1.0,
+                "SolverFrequency": 120.0,
+                "Stiffness": 1.0,
+                "VerticalStiffness": 1.0,
+                "VirtualParticleSpacing": 10.0,
+                "bEnableContinuousCollision": false,
+                "bEnableVirtualParticles": true
+            },
+            "Id": "C574038787F336F8F9D0DC4E6E9981BC",
+            "LODs": [
+                {
+                    "MaxDistances": [
+                        500.0,
+                        500.0,
+                        500.0,
+                        500.0
+                    ],
+                    "RenderToSimVertex": [
+                        0,
+                        1,
+                        2,
+                        3
+                    ],
+                    "RestPositions": [
+                        {
+                            "X": -100.0,
+                            "Y": -100.0,
+                            "Z": -1.6292067812173627e-05
+                        },
+                        {
+                            "X": 100.0,
+                            "Y": 100.0,
+                            "Z": 1.6292067812173627e-05
+                        },
+                        {
+                            "X": -100.0,
+                            "Y": 100.0,
+                            "Z": -1.6292067812173627e-05
+                        },
+                        {
+                            "X": 100.0,
+                            "Y": -100.0,
+                            "Z": 1.6292067812173627e-05
+                        }
+                    ],
+                    "SkinWeights": [
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "BoneIndices": [
+                                1,
+                                0,
+                                0,
+                                0
+                            ],
+                            "Weights": [
+                                1.0,
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        }
+                    ],
+                    "SourceRenderLOD": 0,
+                    "SourceSectionIndex": 0,
+                    "SourceSectionSignature": "75be0c0b4db347ba",
+                    "TriangleIndices": [
+                        0,
+                        1,
+                        2,
+                        1,
+                        0,
+                        3
+                    ]
+                }
+            ],
+            "Name": "Cloth 1",
+            "bUsePhysicsAssetCollision": false
+        }
+    ],
+    "ClothingBindings": [
+        {
+            "ClothLODIndex": 0,
+            "ClothingAssetId": "C574038787F336F8F9D0DC4E6E9981BC",
+            "Enabled": true,
+            "RenderLOD": 0,
+            "SectionIndex": 0,
+            "SectionSignature": "75be0c0b4db347ba"
+        }
+    ],
+    "Version": 1
+}

@@ -1,0 +1,82 @@
+{
+    "Format": "KurisuAnimBlueprint",
+    "Graphs": [
+        {
+            "EditorSettings": "",
+            "Id": 1,
+            "Links": [
+                {
+                    "FromNodeId": 4,
+                    "FromPinId": 5,
+                    "Id": 6,
+                    "ToNodeId": 2,
+                    "ToPinId": 3
+                }
+            ],
+            "Name": "AnimGraph",
+            "Nodes": [
+                {
+                    "BlendSpacePath": "",
+                    "ChildGraphId": -1,
+                    "FloatInput": {
+                        "Constant": 0.0,
+                        "Variable": "",
+                        "bUseVariable": false
+                    },
+                    "Id": 2,
+                    "InputPosePinId": 3,
+                    "Name": "Output Pose",
+                    "OutputPosePinId": -1,
+                    "PlayRate": 1.0,
+                    "Position": { "X": 440.0, "Y": 100.0 },
+                    "SecondInputPosePinId": -1,
+                    "SequencePath": "",
+                    "TransitionInputPinId": -1,
+                    "TransitionOutputPinId": -1,
+                    "Type": 0,
+                    "bLooping": true,
+                    "bResetOnEntry": true
+                },
+                {
+                    "BlendSpacePath": "FBX/knight-animated/KnightLocomotion.blendspace",
+                    "ChildGraphId": -1,
+                    "FloatInput": {
+                        "Constant": 0.0,
+                        "Variable": "GroundSpeed",
+                        "bUseVariable": true
+                    },
+                    "Id": 4,
+                    "InputPosePinId": -1,
+                    "Name": "BlendSpace Player",
+                    "OutputPosePinId": 5,
+                    "PlayRate": 1.0,
+                    "Position": { "X": 100.0, "Y": 100.0 },
+                    "SecondInputPosePinId": -1,
+                    "SequencePath": "",
+                    "TransitionInputPinId": -1,
+                    "TransitionOutputPinId": -1,
+                    "Type": 2,
+                    "bLooping": true,
+                    "bResetOnEntry": true
+                }
+            ],
+            "OwnerNodeId": -1,
+            "ParentGraphId": -1,
+            "Transitions": [],
+            "Type": 0
+        }
+    ],
+    "NextId": 7,
+    "PreviewMeshPath": "FBX/knight-animated/knight-animated.skeletalmesh",
+    "RootGraphId": 1,
+    "RootMotionMode": 0,
+    "Variables": [
+        {
+            "DefaultFloat": 0.0,
+            "Name": "GroundSpeed",
+            "Type": 0,
+            "bDefaultBool": false
+        }
+    ],
+    "Version": 1
+}

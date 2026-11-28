@@ -1,0 +1,88 @@
+{
+    "Format": "KurisuAnimBlueprint",
+    "Graphs": [
+        {
+            "EditorSettings": "{\"view\":{\"scroll\":{\"x\":56,\"y\":-234},\"visible_rect\":{\"max\":{\"x\":2044,\"y\":1578},\"min\":{\"x\":56,\"y\":-234}},\"zoom\":1}}",
+            "Id": 1,
+            "Links": [
+                {
+                    "FromNodeId": 4,
+                    "FromPinId": 5,
+                    "Id": 6,
+                    "ToNodeId": 2,
+                    "ToPinId": 3
+                }
+            ],
+            "Name": "AnimGraph",
+            "Nodes": [
+                {
+                    "BlendSpacePath": "",
+                    "ChildGraphId": -1,
+                    "FloatInput": {
+                        "Constant": 0.0,
+                        "Variable": "",
+                        "bUseVariable": false
+                    },
+                    "Id": 2,
+                    "InputPosePinId": 3,
+                    "Name": "Output Pose",
+                    "OutputPosePinId": -1,
+                    "PlayRate": 1.0,
+                    "Position": {
+                        "X": 360.0,
+                        "Y": 100.0
+                    },
+                    "SecondInputPosePinId": -1,
+                    "SequencePath": "",
+                    "TransitionInputPinId": -1,
+                    "TransitionOutputPinId": -1,
+                    "Type": 0,
+                    "bLooping": true,
+                    "bResetOnEntry": true
+                },
+                {
+                    "BlendSpacePath": "",
+                    "ChildGraphId": -1,
+                    "FloatInput": {
+                        "Constant": 0.0,
+                        "Variable": "",
+                        "bUseVariable": false
+                    },
+                    "Id": 4,
+                    "InputPosePinId": -1,
+                    "Name": "Sequence Player",
+                    "OutputPosePinId": 5,
+                    "PlayRate": 1.0,
+                    "Position": {
+                        "X": 88.0,
+                        "Y": 168.0
+                    },
+                    "SecondInputPosePinId": -1,
+                    "SequencePath": "FBX/Kurisu_CapeSection/Kurisu_Jab.anim.bin",
+                    "TransitionInputPinId": -1,
+                    "TransitionOutputPinId": -1,
+                    "Type": 1,
+                    "bLooping": true,
+                    "bResetOnEntry": true
+                }
+            ],
+            "OwnerNodeId": -1,
+            "ParentGraphId": -1,
+            "Transitions": [],
+            "Type": 0
+        }
+    ],
+    "NextId": 7,
+    "PreviewMeshPath": "FBX/Kurisu_CapeSection/Kurisu_CapeSection.skeletalmesh",
+    "RootGraphId": 1,
+    "RootMotionMode": 2,
+    "Variables": [
+        {
+            "DefaultFloat": 0.0,
+            "Name": "GroundSpeed",
+            "Type": 0,
+            "bDefaultBool": false
+        }
+    ],
+    "Version": 1
+}

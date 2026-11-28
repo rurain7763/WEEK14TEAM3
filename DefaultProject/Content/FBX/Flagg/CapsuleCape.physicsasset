@@ -1,0 +1,81 @@
+{
+    "ConstraintSetup": [],
+    "PreviewMeshPath": "FBX/Flagg/CapsuleCape.skeletalmesh",
+    "Properties": {
+        "CollisionDisableTable": []
+    },
+    "SkeletalBodySetups": [
+        {
+            "BoneName": "Armature",
+            "Properties": {
+                "AggGeom": {
+                    "BoxElems": [],
+                    "ConvexElems": [],
+                    "SphereElems": [
+                        {
+                            "Center": {
+                                "X": -74.41117095947266,
+                                "Y": 68.14759826660156,
+                                "Z": -2.661151302163489e-05
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Name": "None",
+                            "Radius": 9.863468170166016,
+                            "bContributeToMass": true
+                        }
+                    ],
+                    "SphylElems": [
+                        {
+                            "Center": {
+                                "X": -82.48127746582031,
+                                "Y": 0.0,
+                                "Z": -2.9497608920792118e-05
+                            },
+                            "CollisionEnabled": "QueryAndPhysics",
+                            "Length": 71.73431396484375,
+                            "Name": "None",
+                            "Radius": 17.933578491210938,
+                            "Rotation": {
+                                "Pitch": 90.0,
+                                "Roll": 0.0,
+                                "Yaw": 90.0
+                            },
+                            "bContributeToMass": true
+                        }
+                    ]
+                },
+                "DefaultInstance": {
+                    "AngularDamping": 0.0,
+                    "CollisionEnabled": "NoCollision",
+                    "CollisionProfileName": "Custom",
+                    "CollisionResponses": {
+                        "Camera": "ECR_Block",
+                        "Destructible": "ECR_Block",
+                        "GameTraceChannel1": "ECR_Block",
+                        "GameTraceChannel2": "ECR_Block",
+                        "GameTraceChannel3": "ECR_Block",
+                        "GameTraceChannel4": "ECR_Block",
+                        "Pawn": "ECR_Block",
+                        "PhysicsBody": "ECR_Block",
+                        "Vehicle": "ECR_Block",
+                        "Visibility": "ECR_Block",
+                        "WorldDynamic": "ECR_Block",
+                        "WorldStatic": "ECR_Block"
+                    },
+                    "LinearDamping": 0.009999999776482582,
+                    "MassInKgOverride": 1.0,
+                    "ObjectType": "ECC_WorldDynamic",
+                    "PhysMaterialOverride": {},
+                    "PositionSolverIterationCount": 8,
+                    "VelocitySolverIterationCount": 1,
+                    "bEnableGravity": true,
+                    "bNotifyRigidBodyCollision": false,
+                    "bOverrideMass": false,
+                    "bSimulatePhysics": true
+                },
+                "PhysMaterial": {},
+                "PhysicsType": "Default"
+            }
+        }
+    ]
+}

@@ -1,0 +1,39 @@
+{
+  "DesignSize": [1920.0, 1080.0],
+  "ParentClass": "UUserWidget",
+  "Root": {
+    "Class": "UCanvasPanel",
+    "Properties": {
+      "Anchors": {"X": 0.0, "Y": 0.0, "Z": 1.0, "W": 1.0},
+      "Offsets": {"X": 0.0, "Y": 0.0, "Z": 0.0, "W": 0.0},
+      "Visibility": 3,
+      "WidgetName": "Root"
+    },
+    "Children": [
+      {
+        "Class": "UImage",
+        "Properties": {
+          "Offsets": {"X": 36.0, "Y": 36.0, "Z": 706.0, "W": 52.0},
+          "ColorAndOpacity": {"R": 0.04, "G": 0.07, "B": 0.08, "A": 0.9},
+          "Visibility": 3,
+          "WidgetName": "ControlsBackground"
+        }
+      },
+      {
+        "Class": "UTextBlock",
+        "Properties": {
+          "Offsets": {"X": 54.0, "Y": 48.0, "Z": 0.0, "W": 0.0},
+          "ColorAndOpacity": {"R": 0.99, "G": 0.95, "B": 0.87, "A": 1.0},
+          "FontPath": "Engine/Fonts/Pretendard.json",
+          "FontSize": 24.0,
+          "Text": "WASD  이동    Shift  달리기    마우스  시점    R  다시 시작  ·  8초 자동 반복",
+          "Visibility": 3,
+          "WidgetName": "Controls",
+          "bAutoSize": true,
+          "ZOrder": 1
+        }
+      }
+    ]
+  },
+  "Version": 2
+}
