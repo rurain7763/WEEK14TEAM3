@@ -71,6 +71,7 @@ IncludeDir["DDSLoader"] = ProjectRoot .. "/Source/ThirdParty/DDSLoader"
 IncludeDir["lua"]   = ProjectRoot .. "/Source/ThirdParty/lua/src"
 IncludeDir["sol2"]  = ProjectRoot .. "/Source/ThirdParty/sol2/include"
 IncludeDir["miniaudio"]  = ProjectRoot .. "/Source/ThirdParty/miniaudio"
+IncludeDir["Recast"] = ProjectRoot .. "/Source/ThirdParty/recastnavigation"
 
 -- CPU-only PhysX 4.1.2 (the study guide's 4.1 branch). Core/Cooking are DLLs.
 local PhysXSdkRoot = path.join(ProjectRoot, "Source/ThirdParty/PhysX")
@@ -228,6 +229,11 @@ project "KurisuEngine"
 		ProjectRoot .. "/Source/Runtime/**.cpp",
 		"%{IncludeDir.DDSLoader}/*.h",
 		"%{IncludeDir.DDSLoader}/*.cpp",
+		"%{IncludeDir.Recast}/Recast/Include/*.h", "%{IncludeDir.Recast}/Recast/Source/*.cpp",
+		"%{IncludeDir.Recast}/Detour/Include/*.h", "%{IncludeDir.Recast}/Detour/Source/*.cpp",
+		"%{IncludeDir.Recast}/DebugUtils/Include/*.h", "%{IncludeDir.Recast}/DebugUtils/Source/*.cpp",
+		"%{IncludeDir.Recast}/DetourCrowd/Include/*.h", "%{IncludeDir.Recast}/DetourCrowd/Source/*.cpp",
+		"%{IncludeDir.Recast}/DetourTileCache/Include/*.h", "%{IncludeDir.Recast}/DetourTileCache/Source/*.cpp",
 	}
 
 	includedirs
@@ -240,6 +246,12 @@ project "KurisuEngine"
 		"%{IncludeDir.miniaudio}",
 		"%{IncludeDir.lua}",
 		"%{IncludeDir.sol2}",
+		-- Recast 소스는 "Recast.h"처럼 이름만 include하므로 모듈별 Include 폴더가 필요하다
+		"%{IncludeDir.Recast}/Recast/Include",
+		"%{IncludeDir.Recast}/Detour/Include",
+		"%{IncludeDir.Recast}/DebugUtils/Include",
+		"%{IncludeDir.Recast}/DetourCrowd/Include",
+		"%{IncludeDir.Recast}/DetourTileCache/Include",
 	}
 
 	-- Lua는 엔진에 포함한다. 인터프리터/컴파일러 실행 파일의 main은 제외한다.
@@ -252,6 +264,7 @@ project "KurisuEngine"
 		["Runtime/*"] = ProjectRoot .. "/Source/Runtime/**",
 		["ThirdParty/DDSLoader/*"] = "%{IncludeDir.DDSLoader}/**",
 		["ThirdParty/Lua/*"] = "%{IncludeDir.lua}/*",
+		["ThirdParty/recastnavigation/*"] = "%{IncludeDir.Recast}/**",
 	}
 	filter "files:**/lua/src/**.c"
 		compileas "C"
@@ -275,6 +288,10 @@ project "KurisuEngine"
 	filter {}
 
 	filter "files:**/Audio/MiniaudioImpl.cpp"
+		enablepch "Off"
+	filter {}
+
+	filter "files:**/recastnavigation/**.cpp"
 		enablepch "Off"
 	filter {}
 
@@ -315,6 +332,14 @@ project "KurisuEditor"
 		"%{IncludeDir.ImGuiNodeEditor}/*.h",
 		"%{IncludeDir.ImGuiNodeEditor}/*.cpp",
 		"%{IncludeDir.ImGuiNodeEditor}/*.inl",
+	}
+	includedirs
+	{
+		"%{IncludeDir.Recast}/Recast/Include",
+		"%{IncludeDir.Recast}/Detour/Include",
+		"%{IncludeDir.Recast}/DebugUtils/Include",
+		"%{IncludeDir.Recast}/DetourCrowd/Include",
+		"%{IncludeDir.Recast}/DetourTileCache/Include",
 	}
 	vpaths
 	{
