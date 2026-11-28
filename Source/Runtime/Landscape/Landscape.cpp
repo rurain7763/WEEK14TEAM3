@@ -40,14 +40,17 @@ void FLandscapeSharedBuffers::CreateIndexBuffer(uint32 ComponentSizeQuads, int32
 void FLandscapeSharedBuffers::CreateIndexBuffers(uint32 ComponentSizeQuads)
 {
 	uint32 CurrentComponentSizeQuads = ComponentSizeQuads;
-	uint32 LODLevel = 0;
+
+	MaxLODLevel = 0;
 	while (CurrentComponentSizeQuads >= MinComponentSizeQuads)
 	{
-		MaxLODLevel = LODLevel;
-
-		CreateIndexBuffer(ComponentSizeQuads, LODLevel);
+		MaxLODLevel++;
 		CurrentComponentSizeQuads >>= 1;
-		LODLevel++;
+	}
+
+	for (int32 i = 0; i < MaxLODLevel; i++)
+	{
+		CreateIndexBuffer(ComponentSizeQuads, i);
 	}
 }
 
@@ -64,17 +67,39 @@ void FLandscapeSceneProxy::UpdateRenderState()
 	}
 }
 
-FLandscapeSharedBuffers* FLandscapeSceneProxy::GetOrCreateSharedBuffers(uint32 ComponentSizeQuads)
+int32 FLandscapeSceneProxy::CalcLODFromView(const FVector& ViewPosition)
 {
-	if (SharedBuffersMap.Contains(ComponentSizeQuads))
+	const float LODDistanceInterval = 200.f;
+
+	const FAABB& Bounds = GetBounds();
+
+	FVector ToView = ViewPosition - Bounds.Center;
+
+	int32 LODLevel = ToView.SizeSquared() / (LODDistanceInterval * LODDistanceInterval);
+	return FMath::Clamp(LODLevel, 0, SharedBuffers->MaxLODLevel);
+}
+
+int32 FLandscapeSceneProxy::GetNeighborLODFromOffset(const FVector& ViewPosition, int32 OffsetH, int32 OffsetV)
+{
+	ULandscapeComponent* Actual = Cast<ULandscapeComponent>(Component);
+
+	ALandscapeActor* LandscapeActor = Cast<ALandscapeActor>(Actual->GetOwner());
+	if (!LandscapeActor)
 	{
-		return &SharedBuffersMap[ComponentSizeQuads];
+		return 0;
 	}
 
-	FLandscapeSharedBuffers& SharedBuffers = SharedBuffersMap.FindOrAdd(ComponentSizeQuads);
-	SharedBuffers.CreateIndexBuffers(ComponentSizeQuads);
+	int32 SectionIndexX = Actual->GetSectionBaseX() / Actual->GetComponentSizeQuads();
+	int32 SectionIndexY = Actual->GetSectionBaseY() / Actual->GetComponentSizeQuads();
 
-	return &SharedBuffers;
+	ULandscapeComponent* Landscape = LandscapeActor->GetLandscape(SectionIndexX + OffsetH, SectionIndexY + OffsetV);
+	if (!Landscape)
+	{
+		return 0;
+	}
+
+	FLandscapeSceneProxy* Proxy = static_cast<FLandscapeSceneProxy*>(Landscape->GetSceneProxy());
+	return Proxy->CalcLODFromView(ViewPosition);
 }
 
 void FLandscapeSceneProxy::MakePlane()
@@ -161,33 +186,402 @@ void FLandscapeSceneProxy::MakePlane()
 	LocalBounds = PlaneData->AABB;
 }
 
+FLandscapeSharedBuffers* FLandscapeSceneProxy::GetOrCreateSharedBuffers(uint32 ComponentSizeQuads)
+{
+	if (SharedBuffersMap.Contains(ComponentSizeQuads))
+	{
+		return &SharedBuffersMap[ComponentSizeQuads];
+	}
+
+	FLandscapeSharedBuffers& SharedBuffers = SharedBuffersMap.FindOrAdd(ComponentSizeQuads);
+	SharedBuffers.CreateIndexBuffers(ComponentSizeQuads);
+
+	return &SharedBuffers;
+}
+
 void FLandscapeSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View)
 {
-	const FAABB& Bounds = GetBounds();
-
 	FVertexBuffer* TargetVertexBuffer = VertexBuffer.get();
 
-	FVector ToView = View.CameraPosition - Bounds.Center;
+	int32 LODLevel = CalcLODFromView(View.CameraPosition);
+	FIndexBuffer* TargetIndexBuffer = SharedBuffers->GetIndexBuffer(LODLevel);
 
-	int32 LODLevel = ToView.SizeSquared() / (200.f * 200.f);
+	#if 1
+	int32 LeftNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, -1, 0);
+	int32 RightNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 1, 0);
+	int32 UpNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 0, -1);
+	int32 BotNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 0, 1);
 
 	// NOTE: LOD 강제 테스트 코드
-	#if 0
 	ULandscapeComponent* Actual = Cast<ULandscapeComponent>(Component);
 	int32 XIndex = Actual->GetSectionBaseX() / Actual->GetComponentSizeQuads();
-	if (XIndex % 2)
+	int32 YIndex = Actual->GetSectionBaseY() / Actual->GetComponentSizeQuads();
+	const int32 LowLevel = 0;
+	const int32 HightLevel = 3;
+	if (YIndex % 2)
 	{
-		LODLevel = 0;
+		LODLevel = LowLevel;
+
+		static TUniquePtr<FIndexBuffer> Test;
+		if (!Test)
+		{
+			const uint32 ComponentSizeQuads = Actual->GetComponentSizeQuads();
+			const uint32 VertexCount = ComponentSizeQuads + 1;
+			const int32 LODLevelFactor = 1 << LODLevel;
+
+			int32 CurrentComponentSizeQuads = ComponentSizeQuads / LODLevelFactor;
+
+			TArray<uint32> Indices;
+
+			// 경계 이전의 삼각형 인덱스를 모두 채운다.
+			for (int32 VerticalIndex = 1; VerticalIndex < CurrentComponentSizeQuads - 1; VerticalIndex++)
+			{
+				for (int32 HorizontalIndex = 1; HorizontalIndex < CurrentComponentSizeQuads - 1; HorizontalIndex++)
+				{
+					int32 LTIndex = VerticalIndex * (VertexCount * LODLevelFactor) + (HorizontalIndex * LODLevelFactor);
+					int32 RTIndex = LTIndex + LODLevelFactor;
+					int32 LBIndex = LTIndex + (VertexCount * LODLevelFactor);
+					int32 RBIndex = LBIndex + LODLevelFactor;
+
+					Indices.Add(LTIndex);
+					Indices.Add(RTIndex);
+					Indices.Add(RBIndex);
+					Indices.Add(LTIndex);
+					Indices.Add(RBIndex);
+					Indices.Add(LBIndex);
+				}
+			}
+
+			int32 LODLevelDiff = HightLevel - LowLevel;
+			int32 LODStep = 1 << LODLevelDiff;
+			int32 HalfLODStep = LODStep / 2;
+
+			// 우상단 코너
+			{
+				int32 HorizontalIndex = CurrentComponentSizeQuads - LODStep;
+
+				int32 OuterCornerIndex0 = HorizontalIndex * LODLevelFactor;
+				int32 OuterCornerIndex1 = OuterCornerIndex0 + LODLevelFactor * LODStep;
+				int32 OuterCornerIndex2 = OuterCornerIndex1 + (VertexCount * LODLevelFactor * LODStep);
+
+				int32 InnerCornerIndex0 = OuterCornerIndex0 + (VertexCount * LODLevelFactor);
+				int32 InnerCornerIndex1 = InnerCornerIndex0 + LODLevelFactor * HalfLODStep;
+				int32 InnerCornerIndex2 = OuterCornerIndex2 - LODLevelFactor;
+
+				Indices.Add(OuterCornerIndex1);
+				Indices.Add(InnerCornerIndex0);
+				Indices.Add(OuterCornerIndex0);
+
+				Indices.Add(OuterCornerIndex1);
+				Indices.Add(OuterCornerIndex2);
+				Indices.Add(InnerCornerIndex2);
+
+				for (int32 i = 1; i < LODStep; i++)
+				{
+					Indices.Add(OuterCornerIndex1);
+					Indices.Add(InnerCornerIndex0 + (LODLevelFactor * i));
+					Indices.Add(InnerCornerIndex0 + (LODLevelFactor * (i - 1)));
+				}
+
+				for (int32 i = 1; i < LODStep; i++)
+				{
+					Indices.Add(OuterCornerIndex1);
+					Indices.Add(InnerCornerIndex2 - (VertexCount * LODLevelFactor * (i - 1)));
+					Indices.Add(InnerCornerIndex2 - (VertexCount * LODLevelFactor * i));
+				}
+			}
+
+			// 좌상단 코너
+			{
+				int32 HorizontalIndex = LODStep;
+
+				int32 OuterCornerIndex0 = HorizontalIndex * LODLevelFactor;
+				int32 OuterCornerIndex1 = OuterCornerIndex0 - LODLevelFactor * LODStep;
+				int32 OuterCornerIndex2 = OuterCornerIndex1 + (VertexCount * LODLevelFactor * LODStep);
+
+				int32 InnerCornerIndex0 = OuterCornerIndex0 + (VertexCount * LODLevelFactor);
+				int32 InnerCornerIndex1 = InnerCornerIndex0 - LODLevelFactor * HalfLODStep;
+				int32 InnerCornerIndex2 = OuterCornerIndex2 + LODLevelFactor;
+
+				Indices.Add(OuterCornerIndex1);
+				Indices.Add(OuterCornerIndex0);
+				Indices.Add(InnerCornerIndex0);
+
+				Indices.Add(OuterCornerIndex1);
+				Indices.Add(InnerCornerIndex2);
+				Indices.Add(OuterCornerIndex2);
+
+				for (int32 i = 1; i < LODStep; i++)
+				{
+					Indices.Add(OuterCornerIndex1);
+					Indices.Add(InnerCornerIndex0 - (LODLevelFactor * (i - 1)));
+					Indices.Add(InnerCornerIndex0 - (LODLevelFactor * i));
+				}
+
+				for (int32 i = 1; i < LODStep; i++)
+				{
+					Indices.Add(OuterCornerIndex1);
+					Indices.Add(InnerCornerIndex2 - (VertexCount * LODLevelFactor * i));
+					Indices.Add(InnerCornerIndex2 - (VertexCount * LODLevelFactor * (i - 1)));
+				}
+			}
+
+			// 좌하단 코너
+			{
+				const int32 RowStride = VertexCount * LODLevelFactor;
+				const int32 OuterCornerIndex1 = CurrentComponentSizeQuads * RowStride;
+				const int32 OuterCornerIndex0 = OuterCornerIndex1 + LODLevelFactor * LODStep;
+				const int32 OuterCornerIndex2 = OuterCornerIndex1 - RowStride * LODStep;
+				const int32 InnerCornerIndex0 = OuterCornerIndex0 - RowStride;
+				const int32 InnerCornerIndex2 = OuterCornerIndex2 + LODLevelFactor;
+
+				Indices.Add(OuterCornerIndex1);
+				Indices.Add(InnerCornerIndex0);
+				Indices.Add(OuterCornerIndex0);
+
+				Indices.Add(OuterCornerIndex1);
+				Indices.Add(OuterCornerIndex2);
+				Indices.Add(InnerCornerIndex2);
+
+				for (int32 i = 1; i < LODStep; i++)
+				{
+					Indices.Add(OuterCornerIndex1);
+					Indices.Add(InnerCornerIndex0 - LODLevelFactor * i);
+					Indices.Add(InnerCornerIndex0 - LODLevelFactor * (i - 1));
+				}
+
+				for (int32 i = 1; i < LODStep; i++)
+				{
+					Indices.Add(OuterCornerIndex1);
+					Indices.Add(InnerCornerIndex2 + RowStride * (i - 1));
+					Indices.Add(InnerCornerIndex2 + RowStride * i);
+				}
+			}
+
+			// 우하단 코너
+			{
+				const int32 RowStride = VertexCount * LODLevelFactor;
+				const int32 OuterCornerIndex1 = CurrentComponentSizeQuads * (RowStride + LODLevelFactor);
+				const int32 OuterCornerIndex0 = OuterCornerIndex1 - LODLevelFactor * LODStep;
+				const int32 OuterCornerIndex2 = OuterCornerIndex1 - RowStride * LODStep;
+				const int32 InnerCornerIndex0 = OuterCornerIndex0 - RowStride;
+				const int32 InnerCornerIndex2 = OuterCornerIndex2 - LODLevelFactor;
+
+				Indices.Add(OuterCornerIndex1);
+				Indices.Add(OuterCornerIndex0);
+				Indices.Add(InnerCornerIndex0);
+
+				Indices.Add(OuterCornerIndex1);
+				Indices.Add(InnerCornerIndex2);
+				Indices.Add(OuterCornerIndex2);
+
+				for (int32 i = 1; i < LODStep; i++)
+				{
+					Indices.Add(OuterCornerIndex1);
+					Indices.Add(InnerCornerIndex0 + LODLevelFactor * (i - 1));
+					Indices.Add(InnerCornerIndex0 + LODLevelFactor * i);
+				}
+
+				for (int32 i = 1; i < LODStep; i++)
+				{
+					Indices.Add(OuterCornerIndex1);
+					Indices.Add(InnerCornerIndex2 + RowStride * i);
+					Indices.Add(InnerCornerIndex2 + RowStride * (i - 1));
+				}
+			}
+
+			// 오른쪽
+			for (int32 VerticalIndex = LODStep; VerticalIndex < CurrentComponentSizeQuads - LODStep; VerticalIndex += LODStep)
+			{
+				int32 HorizontalIndex = CurrentComponentSizeQuads - 1;
+
+				int32 LTIndex = VerticalIndex * (VertexCount * LODLevelFactor) + (HorizontalIndex * LODLevelFactor);
+				int32 RTIndex = LTIndex + LODLevelFactor;
+				int32 LBIndex = LTIndex + (VertexCount * LODLevelFactor * LODStep);
+				int32 RBIndex = LBIndex + LODLevelFactor;
+
+				int32 MergePointIndex = LTIndex + (VertexCount * LODLevelFactor * HalfLODStep);
+				if (MergePointIndex)
+				{
+					// 위 삼각형
+					for (int32 i = 1; i <= HalfLODStep; i++)
+					{
+						Indices.Add(RTIndex);
+						Indices.Add(LTIndex + (VertexCount * LODLevelFactor * i));
+						Indices.Add(LTIndex + (VertexCount * LODLevelFactor * (i - 1)));
+					}
+
+					// 가운데 삼각형
+					Indices.Add(MergePointIndex);
+					Indices.Add(RTIndex);
+					Indices.Add(RBIndex);
+
+					// 아래 삼각형
+					for (int32 i = 1; i <= HalfLODStep; i++)
+					{
+						Indices.Add(RBIndex);
+						Indices.Add(LBIndex - (VertexCount * LODLevelFactor * (i - 1)));
+						Indices.Add(LBIndex - (VertexCount * LODLevelFactor * i));
+					}
+				}
+				else
+				{
+					Indices.Add(LTIndex);
+					Indices.Add(RTIndex);
+					Indices.Add(RBIndex);
+					Indices.Add(LTIndex);
+					Indices.Add(RBIndex);
+					Indices.Add(LBIndex);
+				}
+			}
+
+			// 왼쪽
+			for (int32 VerticalIndex = LODStep; VerticalIndex < CurrentComponentSizeQuads - LODStep; VerticalIndex += LODStep)
+			{
+				int32 HorizontalIndex = 0;
+
+				int32 LTIndex = VerticalIndex * (VertexCount * LODLevelFactor) + (HorizontalIndex * LODLevelFactor);
+				int32 RTIndex = LTIndex + LODLevelFactor;
+				int32 LBIndex = LTIndex + (VertexCount * LODLevelFactor * LODStep);
+				int32 RBIndex = LBIndex + LODLevelFactor;
+
+				int32 MergePointIndex = RTIndex + (VertexCount * LODLevelFactor * HalfLODStep);
+				if (MergePointIndex)
+				{
+					// 위 삼각형
+					for (int32 i = 1; i <= HalfLODStep; i++)
+					{
+						Indices.Add(LTIndex);
+						Indices.Add(RTIndex + (VertexCount * LODLevelFactor * (i - 1)));
+						Indices.Add(RTIndex + (VertexCount * LODLevelFactor * i));
+					}
+
+					// 가운데 삼각형
+					Indices.Add(MergePointIndex);
+					Indices.Add(LBIndex);
+					Indices.Add(LTIndex);
+
+					// 아래 삼각형
+					for (int32 i = 1; i <= HalfLODStep; i++)
+					{
+						Indices.Add(LBIndex);
+						Indices.Add(RBIndex - (VertexCount * LODLevelFactor * i));
+						Indices.Add(RBIndex - (VertexCount * LODLevelFactor * (i - 1)));
+					}
+				}
+				else
+				{
+					Indices.Add(LTIndex);
+					Indices.Add(RTIndex);
+					Indices.Add(RBIndex);
+					Indices.Add(LTIndex);
+					Indices.Add(RBIndex);
+					Indices.Add(LBIndex);
+				}
+			}
+
+			// 위쪽 
+			for (int32 HorizontalIndex = LODStep; HorizontalIndex < CurrentComponentSizeQuads - LODStep; HorizontalIndex += LODStep)
+			{
+				int32 VerticalIndex = 0;
+
+				int32 LTIndex = VerticalIndex * (VertexCount * LODLevelFactor) + (HorizontalIndex * LODLevelFactor);
+				int32 RTIndex = LTIndex + LODLevelFactor * LODStep;
+				int32 LBIndex = LTIndex + (VertexCount * LODLevelFactor);
+				int32 RBIndex = LBIndex + LODLevelFactor * LODStep;
+
+				int32 MergePointIndex = LBIndex + (LODLevelFactor * HalfLODStep);
+				if (MergePointIndex)
+				{
+					// 왼족 삼각형
+					for (int32 i = 1; i <= HalfLODStep; i++)
+					{
+						Indices.Add(LTIndex);
+						Indices.Add(LBIndex + (LODLevelFactor * i));
+						Indices.Add(LBIndex + (LODLevelFactor * (i - 1)));
+					}
+
+					// 가운데 삼각형
+					Indices.Add(MergePointIndex);
+					Indices.Add(LTIndex);
+					Indices.Add(RTIndex);
+
+					// 오른쪽 삼각형
+					for (int32 i = 1; i <= HalfLODStep; i++)
+					{
+						Indices.Add(RTIndex);
+						Indices.Add(RBIndex - (LODLevelFactor * (i - 1)));
+						Indices.Add(RBIndex - (LODLevelFactor * i));
+					}
+				}
+				else
+				{
+					Indices.Add(LTIndex);
+					Indices.Add(RTIndex);
+					Indices.Add(RBIndex);
+					Indices.Add(LTIndex);
+					Indices.Add(RBIndex);
+					Indices.Add(LBIndex);
+				}
+			}
+
+			// 아래쪽
+			for (int32 HorizontalIndex = LODStep; HorizontalIndex < CurrentComponentSizeQuads - LODStep; HorizontalIndex += LODStep)
+			{
+				int32 VerticalIndex = CurrentComponentSizeQuads - 1;
+
+				int32 LTIndex = VerticalIndex * (VertexCount * LODLevelFactor) + (HorizontalIndex * LODLevelFactor);
+				int32 RTIndex = LTIndex + LODLevelFactor * LODStep;
+				int32 LBIndex = LTIndex + (VertexCount * LODLevelFactor);
+				int32 RBIndex = LBIndex + LODLevelFactor * LODStep;
+
+				int32 MergePointIndex = LTIndex + (LODLevelFactor * HalfLODStep);
+				if (MergePointIndex)
+				{
+					// 왼족 삼각형
+					for (int32 i = 1; i <= HalfLODStep; i++)
+					{
+						Indices.Add(LBIndex);
+						Indices.Add(LTIndex + (LODLevelFactor * (i - 1)));
+						Indices.Add(LTIndex + (LODLevelFactor * i));
+					}
+
+					// 가운데 삼각형
+					Indices.Add(MergePointIndex);
+					Indices.Add(RBIndex);
+					Indices.Add(LBIndex);
+
+					// 오른쪽 삼각형
+					for (int32 i = 1; i <= HalfLODStep; i++)
+					{
+						Indices.Add(RBIndex);
+						Indices.Add(RTIndex - (LODLevelFactor * i));
+						Indices.Add(RTIndex - (LODLevelFactor * (i - 1)));
+					}
+				}
+				else
+				{
+					Indices.Add(LTIndex);
+					Indices.Add(RTIndex);
+					Indices.Add(RBIndex);
+					Indices.Add(LTIndex);
+					Indices.Add(RBIndex);
+					Indices.Add(LBIndex);
+				}
+			}
+
+			Test = RenderCommand::CreateStaticIndexBuffer(Indices.GetData(), Indices.Num());	
+		}
+
+		TargetIndexBuffer = Test.get();
 	}
 	else
 	{
-		LODLevel = 3;
+		LODLevel = HightLevel;
+
+		TargetIndexBuffer = SharedBuffers->GetIndexBuffer(LODLevel);
 	}
 	#endif
-
-	LODLevel = FMath::Clamp(LODLevel, 0, SharedBuffers->MaxLODLevel);
-
-	FIndexBuffer* TargetIndexBuffer = SharedBuffers->GetIndexBuffer(LODLevel);
 
 	VertexFactory.Init(TargetVertexBuffer, TargetIndexBuffer);
 	
@@ -274,6 +668,8 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 			HeightMapRecord << HeightMap[i];
 		}
 	}
+
+	RegisterAllLandscapes();
 }
 
 void ALandscapeActor::Import(const std::filesystem::path& InHeightMapPath)
@@ -306,21 +702,16 @@ void ALandscapeActor::Import(const std::filesystem::path& InHeightMapPath)
 	HeightMapHeight = 257;
 
 	Build();
+	RegisterAllLandscapes();
 }
 
 void ALandscapeActor::Build()
 {
-	int32 RowChunkCount = 4;
-	int32 ColumnticChunkCount = 4;
-	float SizePerChunk = 100.f;
-	float HalfSizePerChunk = SizePerChunk * 0.5f;
-	int32 ComponentSizeQuads = 64;
-
-	FVector2 LTPivot = FVector2(HalfSizePerChunk * (RowChunkCount - 1), -HalfSizePerChunk * (ColumnticChunkCount - 1));
+	FVector2 LTPivot = FVector2(HalfSizePerChunk * (RowComponentCount - 1), -HalfSizePerChunk * (ColumnComponentCount - 1));
 	int32 CurrentSectionBaseX = 0, CurrentSectionBaseY = 0;
-	for (int32 i = 0; i < RowChunkCount; i++)
+	for (int32 i = 0; i < RowComponentCount; i++)
 	{
-		for (int32 j = 0; j < ColumnticChunkCount; j++)
+		for (int32 j = 0; j < ColumnComponentCount; j++)
 		{
 			ULandscapeComponent* Chunk = CreateDefaultSubobject<ULandscapeComponent>(std::format("Chunk_{}_{}", i, j));
 			Chunk->SetSectionBase(CurrentSectionBaseX, CurrentSectionBaseY);
@@ -336,6 +727,27 @@ void ALandscapeActor::Build()
 
 		CurrentSectionBaseX = 0;
 		CurrentSectionBaseY += ComponentSizeQuads;
+	}
+}
+
+void ALandscapeActor::RegisterAllLandscapes()
+{
+	LandscapeComponents.Reset();
+	for (UActorComponent* Component : GetComponents())
+	{
+		if (ULandscapeComponent* Landscape = Cast<ULandscapeComponent>(Component))
+		{
+			int32 IndexX = Landscape->GetSectionBaseX() / Landscape->GetComponentSizeQuads();
+			int32 IndexY = Landscape->GetSectionBaseY() / Landscape->GetComponentSizeQuads();
+			int32 Index1D = IndexY * ColumnComponentCount + IndexX;
+
+			if (LandscapeComponents.Num() <= Index1D)
+			{
+				LandscapeComponents.SetNum(Index1D + 1);
+			}
+
+			LandscapeComponents[Index1D] = Landscape;
+		}
 	}
 }
 

@@ -13,11 +13,6 @@ struct FLandscapeSharedBuffers
 	const static int32 MaxIndicesBufferCount = 5;
 	const static uint32 MinComponentSizeQuads = 8;
 
-	struct FIndexBufferEntry
-	{
-		TUniquePtr<FIndexBuffer> IndicesBuffers[4][4];
-	};
-
 	TUniquePtr<FIndexBuffer> LODIndicesBuffers[MaxIndicesBufferCount];
 	int32 MaxLODLevel;
 
@@ -36,6 +31,10 @@ public:
 	FLandscapeSceneProxy(UPrimitiveComponent* InComponent) : FPrimitiveSceneProxy(InComponent) {}
 
 	void UpdateRenderState() override;
+
+	int32 CalcLODFromView(const FVector& ViewPosition);
+
+	int32 GetNeighborLODFromOffset(const FVector& ViewPosition, int32 OffsetH, int32 OffsetV);
 
 	virtual void GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View) override;
 
@@ -68,7 +67,7 @@ class ULandscapeComponent : public UPrimitiveComponent
 
 public:
 	ULandscapeComponent();
-
+	
 	virtual FPrimitiveSceneProxy* CreateSceneProxy() override;
 
 	void SetSectionBase(int32 X, int32 Y);
@@ -93,13 +92,13 @@ public:
 	}
 
 private:
-	UPROPERTY(EditAnywhere)
+	UPROPERTY()
 	int32 SectionBaseX = 0;
 
-	UPROPERTY(EditAnywhere)
+	UPROPERTY()
 	int32 SectionBaseY = 0;
 
-	UPROPERTY(EditAnywhere)
+	UPROPERTY()
 	int32 ComponentSizeQuads = 64;
 };
 
@@ -140,11 +139,35 @@ public:
 		return HeightMap.Num();
 	}
 
-private:
-	void Build();
+	inline ULandscapeComponent* GetLandscape(int32 IndexX, int32 IndexY)
+	{
+		if (IndexX < 0 || IndexX >= ColumnComponentCount || IndexY < 0 || IndexY >= RowComponentCount)
+		{
+			return nullptr;
+		}
+
+		int32 TargetIndex = IndexY * ColumnComponentCount + IndexX;
+		return LandscapeComponents.IsValidIndex(TargetIndex) ? LandscapeComponents[TargetIndex] : nullptr;
+	}
 
 private:
-	UPROPERTY(EditAnywhere)
+	void Build();
+	void RegisterAllLandscapes();
+
+private:
+	static constexpr float SizePerChunk = 100.f;
+	static constexpr float HalfSizePerChunk = 100.f;
+
+	UPROPERTY()
+	int32 RowComponentCount = 4;
+
+	UPROPERTY()
+	int32 ColumnComponentCount = 4;
+
+	UPROPERTY()
+	int32 ComponentSizeQuads = 64;
+
+	UPROPERTY()
 	float HeightMapScale = 0.01f;
 
 	UPROPERTY()
@@ -154,4 +177,5 @@ private:
 	int32 HeightMapHeight = 0;
 
 	TArray<uint16> HeightMap;
+	TArray<ULandscapeComponent*> LandscapeComponents;
 };
