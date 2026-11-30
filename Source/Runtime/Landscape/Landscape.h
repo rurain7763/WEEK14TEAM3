@@ -10,6 +10,7 @@ class UTexture2D;
 struct FLandscapeLayer
 {
 	UTexture2D* AlbedoTexture = nullptr;
+	UTexture2D* NormalTexture = nullptr;
 	float TileScale = 0.05f;
 };
 
@@ -29,6 +30,7 @@ public:
 
 	void SetSplatMap(UTexture2D* InSplatMap);
 	void SetLayerAlbedo(int32 LayerIndex, UTexture2D* InAlbedo);
+	void SetLayerNormal(int32 LayerIndex, UTexture2D* InNormal);
 	void SetLayerTileScale(int32 LayerIndex, float InTileScale);
 	UMaterial* GetOrCreateLandscapeMaterial();
 	FLandscapeMaterialConstants BuildMaterialConstants() const;

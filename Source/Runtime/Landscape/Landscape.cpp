@@ -89,6 +89,17 @@ void ALandscapeActor::SetLayerAlbedo(int32 LayerIndex, UTexture2D* InAlbedo)
 	SyncLandscapeMaterial();
 }
 
+// 지정 레이어의 노멀맵을 교체하고 머티리얼과 프록시를 동기화한다.
+void ALandscapeActor::SetLayerNormal(int32 LayerIndex, UTexture2D* InNormal)
+{
+	if (LayerIndex < 0 || LayerIndex >= MaxLayerCount)
+	{
+		return;
+	}
+	Layers[LayerIndex].NormalTexture = InNormal;
+	SyncLandscapeMaterial();
+}
+
 // 지정 레이어의 월드 타일 스케일을 바꾸고 머티리얼과 프록시를 동기화한다.
 void ALandscapeActor::SetLayerTileScale(int32 LayerIndex, float InTileScale)
 {
@@ -109,11 +120,12 @@ UMaterial* ALandscapeActor::GetOrCreateLandscapeMaterial()
 		LandscapeMaterial = NewObject<UMaterial>(this);
 		LandscapeMaterial->PSOType = EPSOType::Landscape;
 		LandscapeMaterial->SamplerState = ESamplerState::LinearWrap;
-		LandscapeMaterial->Textures.SetNum(1 + MaxLayerCount);
+		LandscapeMaterial->Textures.SetNum(1 + 2 * MaxLayerCount);
 		LandscapeMaterial->Textures[0] = SplatMap;
 		for (int32 i = 0; i < MaxLayerCount; ++i)
 		{
 			LandscapeMaterial->Textures[1 + i] = Layers[i].AlbedoTexture;
+			LandscapeMaterial->Textures[1 + MaxLayerCount + i] = Layers[i].NormalTexture;
 		}
 	}
 	return LandscapeMaterial;
@@ -145,11 +157,12 @@ FLandscapeMaterialConstants ALandscapeActor::BuildMaterialConstants() const
 void ALandscapeActor::SyncLandscapeMaterial()
 {
 	UMaterial* Material = GetOrCreateLandscapeMaterial();
-	Material->Textures.SetNum(1 + MaxLayerCount);
+	Material->Textures.SetNum(1 + 2 * MaxLayerCount);
 	Material->Textures[0] = SplatMap;
 	for (int32 i = 0; i < MaxLayerCount; ++i)
 	{
 		Material->Textures[1 + i] = Layers[i].AlbedoTexture;
+		Material->Textures[1 + MaxLayerCount + i] = Layers[i].NormalTexture;
 	}
 
 	// 정점 버퍼를 다시 만들지 않도록 머티리얼 캐시만 갱신한다.

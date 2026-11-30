@@ -26,6 +26,10 @@ Texture2D LayerAlbedo0 : register(t1);
 Texture2D LayerAlbedo1 : register(t2);
 Texture2D LayerAlbedo2 : register(t3);
 Texture2D LayerAlbedo3 : register(t4);
+Texture2D LayerNormal0 : register(t16);
+Texture2D LayerNormal1 : register(t17);
+Texture2D LayerNormal2 : register(t18);
+Texture2D LayerNormal3 : register(t19);
 
 SamplerState LayerSampler : register(s0); // LinearWrap: 월드 타일링 재질용
 SamplerState SplatSampler : register(s1); // LinearClamp: 전체 지형 SplatMap용

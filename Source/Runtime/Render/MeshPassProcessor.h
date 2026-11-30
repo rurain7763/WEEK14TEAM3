@@ -24,6 +24,7 @@ struct FMeshDrawBatch
 	{
 		UTexture2D* Texture = nullptr;
 		EShaderBindFlagBits Stages = EShaderBindFlagBits::Pixel;
+		uint32 Slot = 0;
 	};
 
 	struct FItem
