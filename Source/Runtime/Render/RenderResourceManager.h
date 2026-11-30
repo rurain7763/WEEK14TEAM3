@@ -38,6 +38,7 @@ enum class EPSOType : uint8
 	DOF_Foreground,
 	DOF_Background,
 	DOF_Finalize,
+	Landscape,
 	Count
 };
 
@@ -64,12 +65,15 @@ public:
 
 	static FPipelineState* GetPSO(const EPSOType& InType);
 	static FShaderProgram* GetForwardShaderProgram(ELightingModel Model);
+	static FShaderProgram* GetLandscapeForwardShaderProgram(ELightingModel Model);
+	static FShaderProgram* GetLandscapeWorldNormalShaderProgram();
 	// Local 변형인 Base를 정점 타입에 맞는 변형으로 바꾼다. 변형이 없으면 nullptr
 	static FShaderProgram* ResolveShader(FShaderProgram* Base, EVertexFactoryType VF);
 
 private:
 	static FString MakeVFKey(const FString& BaseKey, EVertexFactoryType VF);
 	void LoadOrCompileShader(const FString& Path);
+	void CompileLocalVertexFactoryVariant(const FString& Path, const FString& BaseKey, const char* ExtraMacro);
 	void CompileVertexFactoryVariants(const FString& Path, const FString& BaseKey, const char* ExtraMacro);
 	void InitPipelineStates();
 

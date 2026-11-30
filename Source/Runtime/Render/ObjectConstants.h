@@ -46,3 +46,18 @@ struct FForwardMaterialConstants
 static_assert(sizeof(FForwardObjectConstants) == 272);
 static_assert(sizeof(FForwardMaterialConstants) == 80);
 static_assert(offsetof(FForwardMaterialConstants, SpecularColorShininess) == 64);
+
+// LandscapeLit.hlsl의 LandscapeMaterialParams(b2)에 대응하며 기존 MaterialCB(80B)를 공유한다.
+struct FLandscapeMaterialConstants
+{
+	FVector4 BaseColor = FVector4(1.0f, 1.0f, 1.0f, 1.0f);
+	FVector4 SpecularColorShininess = FVector4(1.0f, 1.0f, 1.0f, 32.0f);
+	FVector4 LayerTileScales = FVector4(0.05f, 0.05f, 0.05f, 0.05f);
+	FVector4 LayerNormalEncodings = FVector4(0.0f, 0.0f, 0.0f, 0.0f);
+	uint32 HasSplatMap = 0;
+	uint32 AlbedoValidMask = 0;
+	uint32 FlipNormalY = 0;
+	uint32 Reserved = 0;
+};
+
+static_assert(sizeof(FLandscapeMaterialConstants) == sizeof(FForwardMaterialConstants));

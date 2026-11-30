@@ -51,6 +51,7 @@ constexpr FPipelineTableEntry PipelineTable[] =
         {EPSOType::DOF_Foreground, "EngineResources/Shaders/DOF_Foreground.hlsl", EPrimitiveTopology::TriangleList, ERasterizerState::SolidNone, EBlendState::Opaque, EDepthStencilState::Disabled},
         {EPSOType::DOF_Background, "EngineResources/Shaders/DOF_Background.hlsl", EPrimitiveTopology::TriangleList, ERasterizerState::SolidNone, EBlendState::Opaque, EDepthStencilState::Disabled},
         {EPSOType::DOF_Finalize, "EngineResources/Shaders/DOF_Finalize.hlsl", EPrimitiveTopology::TriangleList, ERasterizerState::SolidNone, EBlendState::Opaque, EDepthStencilState::Disabled},
+        {EPSOType::Landscape, "EngineResources/Shaders/LandscapeLit.hlsl", EPrimitiveTopology::TriangleList, ERasterizerState::SolidBack, EBlendState::Opaque, EDepthStencilState::Default},
 };
 
 static_assert(sizeof(PipelineTable) / sizeof(PipelineTable[0]) == static_cast<size_t>(EPSOType::Count));
@@ -80,6 +81,13 @@ void FRenderResourceManager::InitPipelineStates()
 		if (std::strcmp(Name, "VIEW_MODE_WORLD_NORMAL") == 0)
 			PipelineStateMap[EPSOType::StaticMesh_WorldNormal]->Shader = FindShaderProgram(Key);
 	}
+	for (const char* Name : Names)
+	{
+		const FString Path = "EngineResources/Shaders/LandscapeLit.hlsl";
+		const FString Key = Path + "#" + Name;
+		// 지형은 스키닝·파티클을 쓰지 않으므로 Local 정점 형식 변형만 컴파일한다.
+		CompileLocalVertexFactoryVariant(Path, Key, Name);
+	}
 }
 
 FShaderProgram* FRenderResourceManager::GetForwardShaderProgram(ELightingModel Model)
@@ -103,6 +111,33 @@ FShaderProgram* FRenderResourceManager::GetForwardShaderProgram(ELightingModel M
 	if (auto* Found = Get().ShaderProgramMap.Find(Key))
 		return Found->get();
 	return nullptr;
+}
+
+// 현재 조명 모델에 맞는 지형 Forward 셰이더 변형을 반환한다.
+FShaderProgram* FRenderResourceManager::GetLandscapeForwardShaderProgram(ELightingModel Model)
+{
+	const char* Name = "LIGHTING_MODEL_LAMBERT";
+	switch (Model)
+	{
+	case ELightingModel::Gouraud:
+		Name = "LIGHTING_MODEL_GOURAUD";
+		break;
+	case ELightingModel::Phong:
+		Name = "LIGHTING_MODEL_PHONG";
+		break;
+	case ELightingModel::Unlit:
+		Name = "LIGHTING_MODEL_UNLIT";
+		break;
+	default:
+		break;
+	}
+	return FindShaderProgram(FString("EngineResources/Shaders/LandscapeLit.hlsl#") + Name);
+}
+
+// World Normal 디버그 뷰에 쓸 지형 셰이더 변형을 반환한다.
+FShaderProgram* FRenderResourceManager::GetLandscapeWorldNormalShaderProgram()
+{
+	return FindShaderProgram("EngineResources/Shaders/LandscapeLit.hlsl#VIEW_MODE_WORLD_NORMAL");
 }
 
 FPipelineState* FRenderResourceManager::GetPSO(const EPSOType& InType)
@@ -144,7 +179,9 @@ void FRenderResourceManager::ScanShaders(const fs::path& ShaderRoot)
 		// 키는 지금까지처럼 엔진 상대 경로로 둔다.
 		FString Path = FPaths::ToUtf8(Entry.path().lexically_relative(FPaths::EngineDir()));
 		// 메시를 그리는 셰이더는 VertexFactory.hlsli를 통해 정점을 받으므로 정점 타입마다 변형을 만든다
-		if (Source.find("VertexFactory.hlsli") != std::string::npos)
+		if (Path == "EngineResources/Shaders/LandscapeLit.hlsl")
+			CompileLocalVertexFactoryVariant(Path, Path, nullptr);
+		else if (Source.find("VertexFactory.hlsli") != std::string::npos)
 			CompileVertexFactoryVariants(Path, Path, nullptr);
 		else
 			LoadOrCompileShader(Path);
@@ -218,6 +255,46 @@ FString FRenderResourceManager::MakeVFKey(const FString& BaseKey, EVertexFactory
 	if (VF == EVertexFactoryType::Local)
 		return BaseKey;
 	return BaseKey + "#" + GetVertexFactoryTypeInfo(VF).Name;
+}
+
+// Local 정점 형식 하나만 쓰는 셰이더 변형을 컴파일해 등록한다.
+void FRenderResourceManager::CompileLocalVertexFactoryVariant(const FString& Path, const FString& BaseKey, const char* ExtraMacro)
+{
+	const FVertexFactoryTypeInfo& Info = GetVertexFactoryTypeInfo(EVertexFactoryType::Local);
+	if (Info.Elements.empty())
+		return;
+
+	D3D_SHADER_MACRO Defines[3] = {};
+	int32 Count = 0;
+	if (ExtraMacro)
+		Defines[Count++] = {ExtraMacro, "1"};
+	Defines[Count++] = {Info.Define, "1"};
+
+	FString VSCSOPath;
+	FString PSCSOPath;
+	FShaderByteCode VSCode = RenderUtil::GetOrCompile(Path, "mainVS", EShaderType::Vertex, VSCSOPath, Defines);
+	FShaderByteCode PSCode = RenderUtil::GetOrCompile(Path, "mainPS", EShaderType::Pixel, PSCSOPath, Defines);
+	if (!VSCode.IsValid() || !PSCode.IsValid())
+	{
+		KRS_LOG(Error, "[Shader] {} variant compile failed: {}", Info.Name, BaseKey);
+		return;
+	}
+
+	TUniquePtr<FVertexShader> VS = RenderCommand::CreateVertexShader(VSCode, Info.Elements);
+	TUniquePtr<FPixelShader> PS = RenderCommand::CreatePixelShader(PSCode);
+	if (!VS || !VS->IsValid() || !VS->GetLayout() || !PS || !PS->IsValid())
+	{
+		KRS_LOG(Error, "[Shader] {} variant create failed: {}", Info.Name, BaseKey);
+		return;
+	}
+
+	FVertexShader* VSRaw = VS.get();
+	FPixelShader* PSRaw = PS.get();
+	VertexShaderMap[VSCSOPath] = std::move(VS);
+	PixelShaderMap[PSCSOPath] = std::move(PS);
+	ShaderProgramMap[BaseKey] = MakeUnique<FShaderProgram>(VSRaw, PSRaw);
+	ShaderProgramMap[BaseKey]->Name = BaseKey;
+	ShaderProgramMap[BaseKey]->bUsesVertexFactory = true;
 }
 
 // 정점 타입마다 VS/PS를 같은 매크로로 컴파일하고, VS 입력 레이아웃은 정점 타입이 정한 것으로 만든다
