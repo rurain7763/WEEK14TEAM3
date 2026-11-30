@@ -1,251 +1,11 @@
 #include "EnginePCH.h"
 #include "Landscape.h"
+#include "LandscapeComponent.h"
+#include "LandscapeRender.h"
 #include "Asset/AssetManager.h"
-#include "Engine/Scene.h"
-#include "Render/GeometryGenerator.h"
-#include "Render/StaticMeshData.h"
 #include "Core/Misc/Paths.h"
-
-TMap<uint32, FLandscapeSharedBuffers> FLandscapeSceneProxy::SharedBuffersMap;
-
-void FLandscapeSharedBuffers::CreateIndexBuffer(uint32 ComponentSizeQuads, int32 LODLevel)
-{
-	const uint32 VertexCount = ComponentSizeQuads + 1;
-	const int32 LODLevelFactor = 1 << LODLevel;
-
-	int32 CurrentComponentSizeQuads = ComponentSizeQuads / LODLevelFactor;
-
-	TArray<uint32> Indices;
-	for (int32 VerticalIndex = 0; VerticalIndex < CurrentComponentSizeQuads; VerticalIndex++)
-	{
-		for (int32 HorizontalIndex = 0; HorizontalIndex < CurrentComponentSizeQuads; HorizontalIndex++)
-		{
-			int32 LTIndex = VerticalIndex * (VertexCount * LODLevelFactor) + (HorizontalIndex * LODLevelFactor);
-			int32 RTIndex = LTIndex + LODLevelFactor;
-			int32 LBIndex = LTIndex + (VertexCount * LODLevelFactor);
-			int32 RBIndex = LBIndex + LODLevelFactor;
-
-			Indices.Add(LTIndex);
-			Indices.Add(RTIndex);
-			Indices.Add(RBIndex);
-			Indices.Add(LTIndex);
-			Indices.Add(RBIndex);
-			Indices.Add(LBIndex);
-		}
-	}
-
-	LODIndicesBuffers[LODLevel] = RenderCommand::CreateStaticIndexBuffer(Indices.GetData(), Indices.Num());
-}
-
-void FLandscapeSharedBuffers::CreateIndexBuffers(uint32 ComponentSizeQuads)
-{
-	uint32 CurrentComponentSizeQuads = ComponentSizeQuads;
-	uint32 LODLevel = 0;
-	while (CurrentComponentSizeQuads >= MinComponentSizeQuads)
-	{
-		MaxLODLevel = LODLevel;
-
-		CreateIndexBuffer(ComponentSizeQuads, LODLevel);
-		CurrentComponentSizeQuads >>= 1;
-		LODLevel++;
-	}
-}
-
-void FLandscapeSceneProxy::UpdateRenderState()
-{
-	UpdateCommonFlags();
-	MakePlane();
-
-	Material = UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial");
-
-	if (Scene)
-	{
-		Scene->MarkDirty(this);
-	}
-}
-
-FLandscapeSharedBuffers* FLandscapeSceneProxy::GetOrCreateSharedBuffers(uint32 ComponentSizeQuads)
-{
-	if (SharedBuffersMap.Contains(ComponentSizeQuads))
-	{
-		return &SharedBuffersMap[ComponentSizeQuads];
-	}
-
-	FLandscapeSharedBuffers& SharedBuffers = SharedBuffersMap.FindOrAdd(ComponentSizeQuads);
-	SharedBuffers.CreateIndexBuffers(ComponentSizeQuads);
-
-	return &SharedBuffers;
-}
-
-void FLandscapeSceneProxy::MakePlane()
-{
-	ULandscapeComponent* Actual = Cast<ULandscapeComponent>(Component);
-
-	ALandscapeActor* LandscapeActor = Cast<ALandscapeActor>(Actual->GetOwner());
-	if (!LandscapeActor)
-	{
-		return;
-	}
-
-	if (!LandscapeActor->HasHeightMap())
-	{
-		return;
-	}
-
-	float SizePerChunk = 100.f;
-
-	const int32 SampleBaseX = Actual->GetSectionBaseX();
-	const int32 SampleBaseY = Actual->GetSectionBaseY();
-	const int32 HorizontalSplits = Actual->GetComponentSizeQuads();
-	const int32 VerticalSplits = Actual->GetComponentSizeQuads();
-	const int32 HeightMapWidth = LandscapeActor->GetHeightMapWidth();
-	const int32 HeightMapHeight = LandscapeActor->GetHeightMapHeight();
-	const TArray<uint16>& HeightMap = LandscapeActor->GetHeightMap();
-	const float HeightMapScale = LandscapeActor->GetHeightMapScale();
-
-	FVector2 SampleSize = FVector2(SizePerChunk / VerticalSplits, SizePerChunk / HorizontalSplits);
-
-	auto PlaneData = FGeometryGenerator::CreatePlane(SizePerChunk, HorizontalSplits, VerticalSplits, FVector4(1.0f, 1.0f, 1.0f, 1.0f));
-
-	int32 VerticalPoints = VerticalSplits + 1;
-	int32 HorizontalPoints = HorizontalSplits + 1;
-	for (int32 i = 0; i < VerticalPoints; i++)
-	{
-		for (int32 j = 0; j < HorizontalPoints; j++)
-		{
-			int32 VertexIndex = i * HorizontalPoints + j;
-			FVertex& Vertex = PlaneData->Vertices[VertexIndex];
-
-			const int32 SampleRow = SampleBaseY + i;
-			const int32 SampleColumn = SampleBaseX + j;
-			const int32 HeightMapIndex = SampleRow * HeightMapWidth + SampleColumn;
-
-			if (HeightMapIndex < HeightMap.Num())
-			{
-				const float TargetHeight = HeightMap[HeightMapIndex] * HeightMapScale;
-				Vertex.Position.Z = FMath::Max(TargetHeight, Vertex.Position.Z);
-			}
-		}
-	}
-
-	// NOTE: 중앙차분 (이웃 점들로 부터 노말을 구한다)
-	for (int32 i = 0; i < VerticalPoints; i++)
-	{
-		for (int32 j = 0; j < HorizontalPoints; j++)
-		{
-			int32 VertexIndex = i * HorizontalPoints + j;
-			FVertex& Vertex = PlaneData->Vertices[VertexIndex];
-
-			const int32 SampleRow = SampleBaseY + i;
-			const int32 SampleColumn = SampleBaseX + j;
-
-			int32 LeftHeightIndex = SampleColumn - 1 < 0 ? SampleRow * HeightMapWidth : SampleRow * HeightMapWidth + SampleColumn - 1;
-			int32 RightHeightIndex = SampleColumn + 1 >= HeightMapWidth ? SampleRow * HeightMapWidth + SampleColumn : SampleRow * HeightMapWidth + SampleColumn + 1;
-			FVector LR = FVector(0.f, SampleSize.Y * (RightHeightIndex - LeftHeightIndex), HeightMap[RightHeightIndex] - HeightMap[LeftHeightIndex]);
-			LR.Z *= HeightMapScale;
-
-			int32 UpVertexIndex = SampleRow - 1 < 0 ? SampleColumn : (SampleRow - 1) * HeightMapWidth + SampleColumn;
-			int32 BotVertexIndx = SampleRow + 1 >= HeightMapHeight ? SampleRow * HeightMapWidth + SampleColumn : (SampleRow + 1) * HeightMapWidth + SampleColumn;
-			FVector UB = FVector(SampleSize.X * (UpVertexIndex - BotVertexIndx) / HeightMapWidth, 0.f, HeightMap[BotVertexIndx] - HeightMap[UpVertexIndex]);
-			UB.Z *= HeightMapScale;
-
-			Vertex.Normal = FVector::Cross(LR, UB).Normalized();
-		}
-	}
-
-	PlaneData->RecalculateAABB();
-
-	VertexBuffer = RenderCommand::CreateStaticVertexBuffer(PlaneData->Vertices.GetData(), sizeof(FVertex) * static_cast<uint32>(PlaneData->Vertices.size()), sizeof(FVertex));
-	SharedBuffers = GetOrCreateSharedBuffers(Actual->GetComponentSizeQuads());
-
-	LocalBounds = PlaneData->AABB;
-}
-
-void FLandscapeSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View)
-{
-	const FAABB& Bounds = GetBounds();
-
-	FVertexBuffer* TargetVertexBuffer = VertexBuffer.get();
-
-	FVector ToView = View.CameraPosition - Bounds.Center;
-
-	int32 LODLevel = ToView.SizeSquared() / (200.f * 200.f);
-
-	// NOTE: LOD 강제 테스트 코드
-	#if 0
-	ULandscapeComponent* Actual = Cast<ULandscapeComponent>(Component);
-	int32 XIndex = Actual->GetSectionBaseX() / Actual->GetComponentSizeQuads();
-	if (XIndex % 2)
-	{
-		LODLevel = 0;
-	}
-	else
-	{
-		LODLevel = 3;
-	}
-	#endif
-
-	LODLevel = FMath::Clamp(LODLevel, 0, SharedBuffers->MaxLODLevel);
-
-	FIndexBuffer* TargetIndexBuffer = SharedBuffers->GetIndexBuffer(LODLevel);
-
-	VertexFactory.Init(TargetVertexBuffer, TargetIndexBuffer);
-	
-	FRenderPacket& Packet = Queue.AddDefaulted_GetRef();
-	Packet.Proxy = this;
-	Packet.VertexFactory = &VertexFactory;
-	Packet.Material = Material;
-	Packet.StartIndex = 0;
-	Packet.IndexCount = TargetIndexBuffer->GetIndexCount();
-}
-
-FPrimitiveSceneProxy* ULandscapeComponent::CreateSceneProxy()
-{
-	return new FLandscapeSceneProxy(this);
-}
-
-void ULandscapeComponent::SetSectionBase(int32 X, int32 Y)
-{
-	if (SectionBaseX == X && SectionBaseY == Y)
-	{
-		return;
-	}
-
-	SectionBaseX = X;
-	SectionBaseY = Y;
-	
-	FPrimitiveSceneProxy* Proxy = GetSceneProxy();
-	if (Proxy)
-	{
-		Proxy->UpdateRenderState();
-	}
-}
-
-FBox ULandscapeComponent::CalcLocalBounds() const
-{
-	FLandscapeSceneProxy* Proxy = static_cast<FLandscapeSceneProxy*>(GetSceneProxy());
-	return Proxy ? Proxy->GetLocalBounds() : Super::CalcLocalBounds();
-}
-
-void ULandscapeComponent::SetComponentSizeQuads(int32 InComponentSizeQuads)
-{
-	if (ComponentSizeQuads == InComponentSizeQuads)
-	{
-		return;
-	}
-
-	ComponentSizeQuads = InComponentSizeQuads;
-
-	FPrimitiveSceneProxy* Proxy = GetSceneProxy();
-	if (Proxy)
-	{
-		Proxy->UpdateRenderState();
-	}
-}
-
-ULandscapeComponent::ULandscapeComponent()
-{
-}
+#include "Render/Material.h"
+#include "UObject/UObjectGlobals.h"
 
 ALandscapeActor::ALandscapeActor()
 {
@@ -262,7 +22,7 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 	if (auto HeightMapSlot = Record.TryEnterField("HeightMap", true))
 	{
 		int32 HeightMapNum = HeightMap.Num();
-		
+
 		auto HeightMapRecord = HeightMapSlot->EnterArray(HeightMapNum);
 		if (Ar.IsLoading())
 		{
@@ -305,7 +65,137 @@ void ALandscapeActor::Import(const std::filesystem::path& InHeightMapPath)
 	HeightMapWidth = 257;
 	HeightMapHeight = 257;
 
+	LoadDefaultSplatTexturesIfAvailable();
+	SyncLandscapeMaterial();
 	Build();
+}
+
+// 지형 전체 SplatMap 텍스처를 교체하고 머티리얼과 프록시를 동기화한다.
+void ALandscapeActor::SetSplatMap(UTexture2D* InSplatMap)
+{
+	SplatMap = InSplatMap;
+	SyncLandscapeMaterial();
+}
+
+// 지정 레이어의 Albedo 텍스처를 교체하고 머티리얼과 프록시를 동기화한다.
+void ALandscapeActor::SetLayerAlbedo(int32 LayerIndex, UTexture2D* InAlbedo)
+{
+	if (LayerIndex < 0 || LayerIndex >= MaxLayerCount)
+	{
+		return;
+	}
+
+	Layers[LayerIndex].AlbedoTexture = InAlbedo;
+	SyncLandscapeMaterial();
+}
+
+// 지정 레이어의 월드 타일 스케일을 바꾸고 머티리얼과 프록시를 동기화한다.
+void ALandscapeActor::SetLayerTileScale(int32 LayerIndex, float InTileScale)
+{
+	if (LayerIndex < 0 || LayerIndex >= MaxLayerCount)
+	{
+		return;
+	}
+
+	Layers[LayerIndex].TileScale = InTileScale;
+	SyncLandscapeMaterial();
+}
+
+// 지형 전용 PSO를 쓰는 공유 머티리얼을 최초 1회 생성해 반환한다.
+UMaterial* ALandscapeActor::GetOrCreateLandscapeMaterial()
+{
+	if (!LandscapeMaterial)
+	{
+		LandscapeMaterial = NewObject<UMaterial>(this);
+		LandscapeMaterial->PSOType = EPSOType::Landscape;
+		LandscapeMaterial->SamplerState = ESamplerState::LinearWrap;
+		LandscapeMaterial->Textures.SetNum(1 + MaxLayerCount);
+		LandscapeMaterial->Textures[0] = SplatMap;
+		for (int32 i = 0; i < MaxLayerCount; ++i)
+		{
+			LandscapeMaterial->Textures[1 + i] = Layers[i].AlbedoTexture;
+		}
+	}
+	return LandscapeMaterial;
+}
+
+// 현재 지형 머티리얼과 4레이어 타일 스케일로 GPU 상수 버퍼 구조체를 채운다.
+FLandscapeMaterialConstants ALandscapeActor::BuildMaterialConstants() const
+{
+	FLandscapeMaterialConstants Constants{};
+	if (LandscapeMaterial)
+	{
+		Constants.BaseColor = LandscapeMaterial->BaseColor;
+		Constants.SpecularColorShininess = FVector4(
+		    LandscapeMaterial->SpecularColor.X,
+		    LandscapeMaterial->SpecularColor.Y,
+		    LandscapeMaterial->SpecularColor.Z,
+		    FMath::Max(1.0f, LandscapeMaterial->Shininess));
+		Constants.FlipNormalY = LandscapeMaterial->bFlipNormalY ? 1u : 0u;
+	}
+	Constants.LayerTileScales = FVector4(
+	    Layers[0].TileScale,
+	    Layers[1].TileScale,
+	    Layers[2].TileScale,
+	    Layers[3].TileScale);
+	return Constants;
+}
+
+// 액터의 Splat·레이어 설정을 공유 머티리얼과 모든 청크 프록시에 밀어 넣는다.
+void ALandscapeActor::SyncLandscapeMaterial()
+{
+	UMaterial* Material = GetOrCreateLandscapeMaterial();
+	Material->Textures.SetNum(1 + MaxLayerCount);
+	Material->Textures[0] = SplatMap;
+	for (int32 i = 0; i < MaxLayerCount; ++i)
+	{
+		Material->Textures[1 + i] = Layers[i].AlbedoTexture;
+	}
+
+	// 정점 버퍼를 다시 만들지 않도록 머티리얼 캐시만 갱신한다.
+	for (UActorComponent* Component : GetComponents())
+	{
+		if (ULandscapeComponent* Chunk = Cast<ULandscapeComponent>(Component))
+		{
+			if (FLandscapeSceneProxy* Proxy = static_cast<FLandscapeSceneProxy*>(Chunk->GetSceneProxy()))
+			{
+				Proxy->UpdateMaterialState();
+			}
+		}
+	}
+}
+
+// Content/Landscape 폴더에 검증용 Splat·레이어 PNG가 있으면 미지정 슬롯에 자동 로드한다.
+void ALandscapeActor::LoadDefaultSplatTexturesIfAvailable()
+{
+	auto TryLoadIfPresent = [](const char* RelativePath) -> UTexture2D*
+	{
+		std::error_code ErrorCode;
+		if (!std::filesystem::exists(FPaths::ProjectContentDir() / RelativePath, ErrorCode))
+		{
+			return nullptr;
+		}
+		return UAssetManager::Get().LoadTexture(RelativePath);
+	};
+
+	if (!SplatMap)
+	{
+		SplatMap = TryLoadIfPresent("Landscape/SplatMap.png");
+	}
+
+	constexpr const char* DefaultLayerPaths[MaxLayerCount] = {
+	    "Landscape/Layer0_Grass.png",
+	    "Landscape/Layer1_Dirt.png",
+	    "Landscape/Layer2_Rock.png",
+	    "Landscape/Layer3_Sand.png",
+	};
+	for (int32 i = 0; i < MaxLayerCount; ++i)
+	{
+		if (!Layers[i].AlbedoTexture)
+		{
+			Layers[i].AlbedoTexture = TryLoadIfPresent(DefaultLayerPaths[i]);
+		}
+	}
 }
 
 void ALandscapeActor::Build()
@@ -338,4 +228,3 @@ void ALandscapeActor::Build()
 		CurrentSectionBaseY += ComponentSizeQuads;
 	}
 }
-

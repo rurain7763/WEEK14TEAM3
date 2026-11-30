@@ -31,6 +31,7 @@
 #include "Components/ProjectileMovementComponent.h"
 #include "Components/ParticleSystemComponent.h"
 #include "Landscape/Landscape.h"
+#include "Landscape/LandscapeComponent.h"
 #include "Particles/ParticleSystem.h"
 #include "Particles/ParticleSystemFile.h"
 

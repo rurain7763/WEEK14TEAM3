@@ -1,7 +1,7 @@
 #include "EnginePCH.h"
 #include "Landscape/LandscapeTestActor.h"
 
-#include "Landscape/Landscape.h"
+#include "Landscape/LandscapeComponent.h"
 
 ALandscapeTestActor::ALandscapeTestActor()
 {
