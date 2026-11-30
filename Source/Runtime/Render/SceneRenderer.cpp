@@ -588,7 +588,8 @@ bool FSceneRenderer::AddCorePasses(FRenderGraphBuilder& Graph, FRenderer* Render
 						DecalHeaders.Add(Src);
 						FMeshDrawBatch& Header = DecalHeaders.Last();
 						Header.Items.Reset();
-						Header.Sampler = ESamplerState::LinearClamp;
+						Header.Samplers[0] = ESamplerState::LinearClamp;
+						Header.SamplerCount = 1;
 
 						// 데칼 셰이더에 이 정점 타입 변형이 없으면 받지 않는다. 헤더는 인덱스를 맞추려고 남긴다
 						if (!FRenderResourceManager::ResolveShader(DecalPipeline->Shader, Src.VertexFactory->GetType())) continue;

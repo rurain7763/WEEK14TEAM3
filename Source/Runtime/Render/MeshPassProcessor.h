@@ -44,8 +44,10 @@ struct FMeshDrawBatch
 
 	const FVertexFactory* VertexFactory = nullptr;
 
+	static constexpr uint32 MaxSamplers = 2;
 	TArray<FTextureBinding> Textures;
-	ESamplerState Sampler = ESamplerState::LinearClamp;
+	ESamplerState Samplers[MaxSamplers] = {ESamplerState::LinearClamp, ESamplerState::LinearClamp};
+	uint32 SamplerCount = 1;
 	EShaderBindFlagBits SamplerStages = EShaderBindFlagBits::Pixel;
 	std::array<uint8, sizeof(FForwardMaterialConstants)> MaterialData{};
 	uint32 MaterialDataSize = 0;

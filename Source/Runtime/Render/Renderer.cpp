@@ -55,7 +55,8 @@ void FRenderer::BindBatch(const FMeshDrawBatch& Batch)
 		RenderCommand::BindShaderResource(Index, Batch.Textures[Index].Texture,
 		                                  Batch.Textures[Index].Stages);
 
-	RenderCommand::BindSamplerState(0, Batch.Sampler, Batch.SamplerStages);
+	for (uint32 Index = 0; Index < Batch.SamplerCount; ++Index)
+		RenderCommand::BindSamplerState(Index, Batch.Samplers[Index], Batch.SamplerStages);
 
 	if (Batch.MaterialDataSize)
 	{
