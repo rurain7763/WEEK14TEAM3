@@ -2,6 +2,8 @@
 
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
+#include "NavigationSystem/NavigationSystemBase.h"
+#include "NavigationSystem/NavRelevantInterface.h"
 
 UActorComponent::~UActorComponent()
 {
@@ -168,6 +170,39 @@ void UActorComponent::UnregisterComponent()
 void UActorComponent::OnRegister()
 {
 	bRegistered = true;
+}
+
+void UActorComponent::SetCanEverAffectNavigation(bool bRelevant)
+{
+	if (bCanEverAffectNavigation != bRelevant)
+	{
+		bCanEverAffectNavigation = bRelevant;
+		HandleCanEverAffectNavigationChange();
+	}
+}
+
+void UActorComponent::HandleCanEverAffectNavigationChange(bool bForceUpdate)
+{
+	// 생성자에서 바꾸는 경우(아직 등록 전)는 OnRegister가 알아서 판단한다
+	if (!bRegistered && !bForceUpdate)
+	{
+		return;
+	}
+
+	if (bCanEverAffectNavigation)
+	{
+		const INavRelevantInterface* NavRelevant = dynamic_cast<const INavRelevantInterface*>(this);
+		bNavigationRelevant = NavRelevant && NavRelevant->IsNavigationRelevant();
+		if (bNavigationRelevant)
+		{
+			FNavigationSystem::OnComponentRegistered(*this);
+		}
+	}
+	else
+	{
+		bNavigationRelevant = false;
+		FNavigationSystem::OnComponentUnregistered(*this);
+	}
 }
 
 void UActorComponent::OnUnregister()

@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Physics/BodySetup.h"
+#include "NavigationSystem/NavigationSystemBase.h"
 #include "Physics/PhysScene.h"
 #include "Physics/PhysicsMath.h"
 #include "Physics/LegacyPhysicsSettings.h"
@@ -55,9 +56,36 @@ void UPrimitiveComponent::BeginPlay()
 	Super::BeginPlay();
 }
 
+void UPrimitiveComponent::OnRegister()
+{
+	Super::OnRegister();
+
+	// 내비에 영향을 줄 수 있는 컴포넌트만 관련 여부를 계산해 두고, 관련 있으면 내비 시스템에 알린다.
+	// IsNavigationRelevant()는 바운드를 쓰므로 Super::OnRegister()로 등록 상태가 된 뒤에 부른다.
+	if (CanEverAffectNavigation())
+	{
+		bNavigationRelevant = IsNavigationRelevant();
+		if (bNavigationRelevant)
+		{
+			FNavigationSystem::OnComponentRegistered(*this);
+		}
+	}
+	else
+	{
+		bNavigationRelevant = false;
+	}
+}
+
 void UPrimitiveComponent::OnUnregister()
 {
 	Super::OnUnregister();
+
+	// 등록 때 관련이 없었어도 그 사이 바뀌었을 수 있으므로, 영향을 줄 수 있는 컴포넌트는 항상 알린다.
+	// 대기 중인 요청이 있으면 무효로 표시돼, 사라진 컴포넌트에 삼각형을 요청하지 않는다.
+	if (CanEverAffectNavigation())
+	{
+		FNavigationSystem::OnComponentUnregistered(*this);
+	}
 	// 삭제/등록 해제된 도형을 상대의 OverlapInfos에 남기지 않는다.
 	while (!OverlapInfos.IsEmpty())
 	{
@@ -314,8 +342,23 @@ void UPrimitiveComponent::SetMobility(EComponentMobility Value)
 		Mobility = Previous;
 }
 
+void UPrimitiveComponent::UpdateNavigationRelevancy()
+{
+	if (!IsRegistered() || !CanEverAffectNavigation())
+	{
+		return;
+	}
+
+	// 충돌 설정 · 메시가 바뀌면 관련 여부도 바뀔 수 있다. 캐시를 다시 계산한 뒤 내비 시스템이 등록 · 갱신 · 해제를 고른다.
+	bNavigationRelevant = IsNavigationRelevant();
+	FNavigationSystem::UpdateComponentData(*this);
+}
+
 void UPrimitiveComponent::RefreshPhysicsSettings()
 {
+	// 모든 충돌 설정 변경(Set 함수, 디테일 패널)이 여기로 모인다
+	UpdateNavigationRelevancy();
+
 	if (!ShouldCreatePhysicsState())
 	{
 		DestroyPhysicsState();
@@ -354,6 +397,35 @@ bool UPrimitiveComponent::CanHavePhysicsBody() const
 FTransform UPrimitiveComponent::GetPhysicsBodyTransform() const
 {
 	return FTransform(GetWorldRotation().Quaternion(), GetWorldLocation(), GetWorldScale3D());
+}
+
+FBox UPrimitiveComponent::GetNavigationBounds() const
+{
+	// Return invalid box when retrieving NavigationBounds before they are being computed at component registration
+	return IsRegistered() ? CalcBounds() : FBox(0);
+}
+
+FTransform UPrimitiveComponent::GetNavigableGeometryTransform() const
+{
+	// UE: GetComponentTransform()
+	return FTransform(GetWorldRotation().Quaternion(), GetWorldLocation(), GetWorldScale3D());
+}
+
+bool UPrimitiveComponent::IsNavigationRelevant() const
+{
+	if (!CanEverAffectNavigation())
+	{
+		return false;
+	}
+
+	if (HasCustomNavigableGeometry() >= EHasCustomNavigableGeometry::EvenIfNotCollidable)
+	{
+		return true;
+	}
+
+	return IsQueryCollisionEnabled() &&
+	       (GetCollisionResponseToChannel(ECollisionChannel::ECC_Pawn) == ECollisionResponse::ECR_Block ||
+	        GetCollisionResponseToChannel(ECollisionChannel::ECC_Vehicle) == ECollisionResponse::ECR_Block);
 }
 
 bool UPrimitiveComponent::ShouldCreatePhysicsState() const

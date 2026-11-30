@@ -101,6 +101,9 @@ public:
 	void SetCollisionRadiusOverride(float Radius) { CollisionRadiusOverride = Radius; }
 
 	void MarkTransformDirty();
+
+	// 트랜스폼이 바뀐 내비 관련 컴포넌트를 옥트리에 다시 반영하게 알린다 (UE: USceneComponent::UpdateNavigationData)
+	void UpdateNavigationData();
 	virtual void OnTransformDirty() {};
 
 	using Super::Serialize;

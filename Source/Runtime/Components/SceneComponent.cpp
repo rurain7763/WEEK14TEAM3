@@ -3,6 +3,7 @@
 
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
+#include "NavigationSystem/NavigationSystemBase.h"
 
 namespace
 {
@@ -337,8 +338,22 @@ void USceneComponent::MarkTransformDirty()
 {
 	OnTransformDirty();
 
+	// UE: PropagateTransformUpdate의 "Refresh navigation". 옥트리 원소의 바운드와 삼각형이 월드 좌표라서 다시 만들어야 한다.
+	if (bNavigationRelevant && IsRegistered())
+	{
+		UpdateNavigationData();
+	}
+
 	for (USceneComponent* Child : AttachChildren)
 		Child->MarkTransformDirty(); // 부모가 움직이면 자식의 월드 행렬도 바뀐다
+}
+
+void USceneComponent::UpdateNavigationData()
+{
+	if (IsRegistered() && GetWorld() != nullptr)
+	{
+		FNavigationSystem::UpdateComponentData(*this);
+	}
 }
 
 void USceneComponent::Serialize(FStructuredArchive::FRecord Record)

@@ -22,6 +22,10 @@ struct FTransform
 	FVector GetUp() const;
 	FVector GetRight() const;
 	FQuat GetOrientation() const;
+	float GetDeterminant() const;
+
+	// Unreal FTransform::TransformPosition: 로컬 위치를 Scale → Rotation → Translation 순서로 변환 (= V * GetLocalMatrix())
+	FVector TransformPosition(const FVector& V) const;
 
 	// Unreal FTransform::GetRelativeTransform: this를 Other 기준 공간으로 표현한 Transform (= this × Other⁻¹)
 	// 예) End.GetRelativeTransform(Start) = Start 시점 기준으로 End까지 이동/회전한 양

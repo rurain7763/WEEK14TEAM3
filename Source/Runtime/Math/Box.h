@@ -5,6 +5,43 @@ struct FBox
 	FVector Min;
 	FVector Max;
 
+	FBox() = default;
+
+	FBox(const FVector& InMin, const FVector& InMax)
+	    : Min(InMin), Max(InMax)
+	{
+	}
+
+	// UE FBox(ForceInit) 대응: 아무 점도 포함하지 않는 빈 박스 (Min = +FLT_MAX, Max = -FLT_MAX)
+	// 이후 += 로 점/박스를 누적하면 첫 입력이 그대로 Min/Max가 된다.
+	explicit FBox(int32 /*Init*/)
+	    : Min(FVector(FLT_MAX)), Max(FVector(-FLT_MAX))
+	{
+	}
+
+	bool IsValid() const
+	{
+		return Min.X <= Max.X && Min.Y <= Max.Y && Min.Z <= Max.Z;
+	}
+
+	FBox& operator+=(const FVector& Point)
+	{
+		Min.X = std::min(Min.X, Point.X);
+		Min.Y = std::min(Min.Y, Point.Y);
+		Min.Z = std::min(Min.Z, Point.Z);
+
+		Max.X = std::max(Max.X, Point.X);
+		Max.Y = std::max(Max.Y, Point.Y);
+		Max.Z = std::max(Max.Z, Point.Z);
+		return *this;
+	}
+
+	FBox& operator+=(const FBox& Other)
+	{
+		Expand(Other);
+		return *this;
+	}
+
 	FBox GetWorldAABB(const FMatrix& M) const
 	{
 		FVectorRegister Minreg = VectorSIMD::LoadFloat3(&Min.X);

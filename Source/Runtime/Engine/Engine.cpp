@@ -133,6 +133,8 @@ void UEngine::DestroyWorld(UWorld* InWorld)
 	const bool bOwnsCamera = Camera && !Camera->GetLevel();
 	InWorld->SetMainCamera(nullptr);
 	InWorld->ClearWorld();
+	// UE: CleanupWorld → SetNavigationSystem(nullptr). 컴포넌트가 모두 해제된 뒤 옥트리와 대기열을 버리고 지운다.
+	InWorld->SetNavigationSystem(nullptr);
 	for (ULevel* Level : InWorld->GetLevels())
 		delete Level;
 	if (bOwnsCamera)
