@@ -755,7 +755,7 @@ bool FSceneRenderer::AddCorePasses(FRenderGraphBuilder& Graph, FRenderer* Render
 	ToneMap.Name = "ToneMap";
 	ToneMap.ReadTextures = {FinalColor};
 	ToneMap.ColorAttachments = {{SceneColor, ERenderGraphLoadAction::Clear, {0.0f, 0.0f, 0.0f, 1.0f}}};
-	if (!Graph.AddRasterPass(std::move(ToneMap), [this, Renderer, bGamma = Options.bGammaCorrection, DisplayGamma = Options.DisplayGamma]
+	if (!Graph.AddRasterPass(std::move(ToneMap), [this, Renderer, bGamma = Options.bGammaCorrection, DisplayGamma = Options.DisplayGamma, ExposureEV = Options.ExposureCompensation]
 	                         {
 			if (bCorePassSucceeded)
 			{
@@ -765,6 +765,7 @@ bool FSceneRenderer::AddCorePasses(FRenderGraphBuilder& Graph, FRenderer* Render
 					FToneMapData Data{};
 					Data.InvGamma = 1.0f / std::max(DisplayGamma, 0.01f);
 					Data.bGammaCorretion = bGamma ? 1.0f : 0.0f;
+					Data.Exposure = std::exp2(ExposureEV);
 					FConstantBuffer* Constants = Renderer->GetToneMapConstants();
 					RenderCommand::UpdateBufferData(Constants, &Data, sizeof(Data));
 

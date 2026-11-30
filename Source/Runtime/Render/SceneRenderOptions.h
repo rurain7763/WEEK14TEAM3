@@ -29,6 +29,7 @@ struct FSceneRenderOptions
 
 	bool bGammaCorrection = true;
 	float DisplayGamma = 2.2f;
+	float ExposureCompensation = 0.0f; // +1 EV마다 HDR 밝기가 두 배가 된다.
 	bool bShowVignette = true;
 	bool bShowCameraOverlay = true;
 	bool bShowSkeletalMesh = true;

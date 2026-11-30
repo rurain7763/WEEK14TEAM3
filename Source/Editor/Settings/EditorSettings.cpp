@@ -55,6 +55,7 @@ bool FEditorSettingsManager::SaveSettings() const
 
 	File << "GammaCorrection=" << Settings.bGammaCorrection << "\n";
 	File << "DisplayGamma=" << Settings.DisplayGamma << "\n";
+	File << "ExposureCompensation=" << Settings.ExposureCompensation << "\n";
 	File << "ShowVignette=" << Settings.bShowVignette << "\n";
 	File << "ShowCameraOverlay=" << Settings.bShowCameraOverlay << "\n";
 	File << "ShowSkeletalMesh=" << Settings.bShowSkeletalMesh << "\n";
@@ -240,6 +241,8 @@ bool FEditorSettingsManager::LoadSettings()
 					Settings.bGammaCorrection = std::stoi(ValueStr);
 				else if (Key == "DisplayGamma")
 					Settings.DisplayGamma = std::stof(ValueStr);
+				else if (Key == "ExposureCompensation")
+					Settings.ExposureCompensation = std::stof(ValueStr);
 				else if (Key == "ShowVignette")
 					Settings.bShowVignette = std::stoi(ValueStr);
 				else if (Key == "ShowCameraOverlay")

@@ -4,7 +4,8 @@ cbuffer ToneMapconstants : register(b0)
 {
     float InvGamma;
     float bGammaCorrection;
-    float2 Padding;
+    float Exposure;
+    float Padding;
 }
 
 
@@ -37,7 +38,7 @@ float4 mainPS(FPSInput Input) : SV_Target
     int2 Pixel = int2(Input.Position.xy);
     float3 HDR = max(LightingHDR.Load(int3(Pixel, 0)).rgb, 0.0f);
     // 1.0 초과 HDR 하이라이트가 그대로 잘려 하얗게 타지 않도록 톤 매핑 커브로 압축한다.
-    float3 Ldr = ACESFilm(HDR);
+    float3 Ldr = ACESFilm(HDR * Exposure);
     // SceneColor는 UNORM이므로 화면에 표시할 sRGB 근사값으로 변환한다.
     float3 DisplayColor = (bGammaCorrection > 0.5f) ? pow(Ldr, InvGamma) : Ldr;
     return float4(DisplayColor, 1.0f);

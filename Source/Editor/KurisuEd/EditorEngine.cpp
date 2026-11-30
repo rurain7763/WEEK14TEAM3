@@ -1228,6 +1228,7 @@ void UEditorEngine::Tick(const float DeltaTime)
 					ShowFlags.SpotShadowMapSize = S.GetSpotShadowMapSize();
 					ShowFlags.bGammaCorrection = S.bGammaCorrection;
 					ShowFlags.DisplayGamma = S.DisplayGamma;
+					ShowFlags.ExposureCompensation = S.ExposureCompensation;
 					ShowFlags.bShowVignette = S.bShowVignette;
 					ShowFlags.bShowCameraOverlay = S.bShowCameraOverlay;
 					ShowFlags.bShowSkeletalMesh = S.bShowSkeletalMesh;
