@@ -18,6 +18,7 @@
 #include "GameFramework/Actor/DecalActor.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/WheeledVehicle.h"
+#include "Landscape/Landscape.h"
 #include "Core/StatOverlay.h"
 #include "Core/Stats/LightweightStats.h"
 #include <algorithm>
@@ -533,6 +534,19 @@ void FViewportsPanel::DrawSpawnMenu(FEditorViewportClient& Client)
 	Spawn("Particle System", AParticleSystemActor::StaticClass());
 	ImGui::SeparatorText("Car");
 	Spawn("Wheeled Vehicle", AWheeledVehicle::StaticClass());
+	ImGui::SeparatorText("Landscape");
+	if (ImGui::MenuItem("Landscape"))
+	{
+		AActor* Actor = World->SpawnActor(ALandscapeActor::StaticClass());
+		if (Actor)
+		{
+			// 지형 청크가 원점 기준으로 생성되므로 루트도 원점에 둔다.
+			if (USceneComponent* Root = Actor->GetRootComponent())
+				Root->SetRelativeLocation(FVector::ZeroVector);
+			if (OnActorSpawned)
+				OnActorSpawned(Actor);
+		}
+	}
 	ImGui::EndDisabled();
 	if (World)
 		ImGui::TextDisabled("%d actors", World->GetActorNum());
