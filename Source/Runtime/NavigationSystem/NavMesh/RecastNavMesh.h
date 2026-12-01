@@ -4,6 +4,7 @@
 #include "RecastNavMesh.generated.h"
 
 class FPImplRecastNavMesh;
+class FRecastQueryFilter;
 class dtNavMesh;
 
 // UE: ARecastNavMesh.h의 FRecastDebugGeometry. NavMesh를 그리기 위한 선 · 삼각형 목록 (Unreal 좌표, DrawOffset 적용)
@@ -49,6 +50,17 @@ public:
 
 	// 생성 설정이 바뀌면 전체 재빌드를 요청하고, DrawOffset만 바뀌면 그림만 다시 모은다 (UE: PostEditChangeChainProperty)
 	virtual void PostEditChangeProperty(const FProperty& Property) override;
+
+	// ---- 경로 질의 ----
+
+	// ANavigationData::FindPathImplementation에 들어가는 구현. 경로 객체와 필터를 준비해 속 구현으로 넘긴다
+	static FPathFindingResult FindPath(const FPathFindingQuery& Query);
+
+	// 질의에 필터가 없을 때 쓰는 기본 필터 (걸을 수 있는 다각형만 통과)
+	TSharedPtr<const FRecastQueryFilter> GetDefaultQueryFilter() const { return DefaultQueryFilter; }
+
+	// 생성기가 전체 · 부분 재빌드를 끝냈을 때 부른다. 그림 갱신, 경로 무효화, 내비 시스템 알림
+	void OnNavMeshGenerationFinished();
 
 	// NavMesh를 그릴 때 바닥에서 띄우는 높이 (cm). 바닥 면과 겹쳐 깜빡이지 않게 한다
 	UPROPERTY(EditAnywhere)
@@ -108,4 +120,6 @@ protected:
 	virtual void ConstructGenerator() override;
 
 	FPImplRecastNavMesh* RecastNavMeshImpl = nullptr;
+
+	TSharedPtr<FRecastQueryFilter> DefaultQueryFilter;
 };

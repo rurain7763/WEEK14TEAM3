@@ -25,6 +25,7 @@
 #include "Asset/AssetManager.h"
 #include "Components/BrushComponent.h"
 #include "NavigationSystem/NavMesh/NavMeshRenderingComponent.h"
+#include "NavigationSystem/NavigationTestingActor.h"
 
 FLevelEditorViewportClient* GCurrentLevelEditingViewportClient = nullptr;
 
@@ -259,7 +260,10 @@ void FLevelEditorViewportClient::Draw(const FSceneView* View, FScenePassCallback
 			// 볼륨(NavMeshBoundsVolume 등)은 UE처럼 항상 와이어 상자로 보인다
 			DrawBrushComponents(GetWorld(), LineBatcher);
 			if (EngineShowFlags.bShowNavigation)
+			{
 				DrawNavMeshDebugLines(GetWorld(), LineBatcher);
+				DrawNavigationTestingActors(GetWorld(), LineBatcher);
+			}
 			DrawSpringArms(GetWorld(), LineBatcher, SelectedActor);
 			if (EngineShowFlags.bShowParticles)
 			{

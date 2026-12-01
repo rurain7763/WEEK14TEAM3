@@ -3,6 +3,8 @@
 #include "PImplRecastNavMesh.h"
 #include "RecastNavMeshGenerator.h"
 #include "NavMeshRenderingComponent.h"
+#include "NavMeshPath.h"
+#include "RecastQueryFilter.h"
 #include "NavigationSystem/NavigationSystem.h"
 #include "Engine/World.h"
 #include "UObject/Casts.h"
@@ -16,6 +18,10 @@ ARecastNavMesh::ARecastNavMesh()
 	UNavMeshRenderingComponent* NavMeshRenderingComp = CreateDefaultSubobject<UNavMeshRenderingComponent>("NavMeshRenderingComponent");
 	NavMeshRenderingComp->SetupAttachment(GetRootComponent());
 	RenderingComp = NavMeshRenderingComp;
+
+	// UE: ARecastNavMesh 생성자에서 FindPathImplementation = FindPath
+	FindPathImplementation = &ARecastNavMesh::FindPath;
+	DefaultQueryFilter = MakeShared<FRecastQueryFilter>();
 }
 
 ARecastNavMesh::~ARecastNavMesh()
@@ -85,6 +91,66 @@ void ARecastNavMesh::PostEditChangeProperty(const FProperty& Property)
 		if (UNavigationSystemV1* NavSys = Cast<UNavigationSystemV1>(World->GetNavigationSystem()))
 		{
 			NavSys->RequestFullRebuild();
+		}
+	}
+}
+
+FPathFindingResult ARecastNavMesh::FindPath(const FPathFindingQuery& Query)
+{
+	// static이라 this가 없다. 질의에 담긴 NavData가 자기 자신이다.
+	const ARecastNavMesh* Self = Cast<ARecastNavMesh>(Query.NavData);
+	if (Self == nullptr || Self->RecastNavMeshImpl == nullptr)
+	{
+		return FPathFindingResult(ENavigationQueryResult::Error);
+	}
+
+	// 재사용할 경로 객체가 NavMesh 경로면 그걸 채우고, 아니면 새로 만든다
+	TSharedPtr<FNavMeshPath> NavMeshPath = std::dynamic_pointer_cast<FNavMeshPath>(Query.PathInstanceToFill);
+	if (!NavMeshPath)
+	{
+		NavMeshPath = MakeShared<FNavMeshPath>();
+	}
+
+	const FRecastQueryFilter* Filter = Query.QueryFilter ? Query.QueryFilter.get() : Self->DefaultQueryFilter.get();
+	if (Filter == nullptr)
+	{
+		return FPathFindingResult(ENavigationQueryResult::Error);
+	}
+
+	FPathFindingResult Result;
+	Result.Path = NavMeshPath;
+	Result.Result = Self->RecastNavMeshImpl->FindPath(Query.StartLocation, Query.EndLocation, Query.CostLimit, *NavMeshPath, *Filter);
+
+	// 부분 경로를 허용하지 않으면 도착하지 못했을 시 Fail로 바꾼다.
+	if (Result.Result == ENavigationQueryResult::Success && NavMeshPath->bIsPartial && !Query.bAllowPartialPaths)
+	{
+		Result.Result = ENavigationQueryResult::Fail;
+	}
+
+	NavMeshPath->NavigationDataUsed = const_cast<ARecastNavMesh*>(Self);
+	NavMeshPath->bIsReady = true;
+	NavMeshPath->bUpToDate = true;
+
+	// NavMesh가 다시 만들어지면 이 경로를 낡음으로 표시할 수 있게 보관한다
+	if (Result.IsSuccessful())
+	{
+		Self->RegisterActivePath(Result.Path);
+	}
+	return Result;
+}
+
+void ARecastNavMesh::OnNavMeshGenerationFinished()
+{
+	RequestDrawingUpdate();
+
+	// 타일이 바뀌었으니 들고 있던 경로의 다각형 ref가 낡았을 수 있다 (salt만으로는 전체 재빌드 후를 못 잡는다)
+	InvalidateActivePaths();
+
+	if (UWorld* World = GetWorld())
+	{
+		if (UNavigationSystemV1* NavSys = Cast<UNavigationSystemV1>(World->GetNavigationSystem()))
+		{
+			NavSys->OnNavigationGenerationFinished(*this);
 		}
 	}
 }

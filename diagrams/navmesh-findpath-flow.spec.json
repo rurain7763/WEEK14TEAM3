@@ -1,0 +1,50 @@
+{
+  "title": "경로 질의 FindPath 호출 흐름 (Kurisu, UE 5.8 구조 기준)",
+  "layout": {
+    "colWidth": 300,
+    "rowHeight": 120
+  },
+  "legend": {
+    "note": "레인 하나 = 클래스 하나 / FindPath가 여러 개인 이유: 층마다 맡은 일이 다르다"
+  },
+  "groups": [
+    { "id": "trig", "title": "호출자 (테스트 액터)", "band": "main" },
+    { "id": "sys", "title": "UNavigationSystemV1 (창구)", "band": "main" },
+    { "id": "data", "title": "ANavigationData (부모)", "band": "main" },
+    { "id": "recast", "title": "ARecastNavMesh (바깥 액터)", "band": "main" },
+    { "id": "pimpl", "title": "FPImplRecastNavMesh (속 구현)", "band": "main" },
+    { "id": "detour", "title": "Detour dtNavMeshQuery", "band": "main" }
+  ],
+  "nodes": [
+    { "id": "a1", "name": "이동 끝 · Goal 변경 · 빌드 끝", "shape": "ellipse", "col": 0, "row": 0, "group": "trig" },
+    { "id": "a2", "name": "UpdatePathfinding", "desc": "Start = 내 위치\nEnd = GoalLocation", "col": 0, "row": 1.2, "group": "trig" },
+    { "id": "b1", "name": "FindPathSync", "desc": "NavData가 비면 MainNavData\n없으면 Error", "col": 1.4, "row": 1.2, "group": "sys", "step": 1, "strong": true },
+    { "id": "c1", "name": "FindPath", "desc": "FindPathImplementation\n함수 포인터만 호출", "col": 2.8, "row": 2.4, "group": "data", "step": 2 },
+    { "id": "e1", "name": "FindPath (static)", "desc": "경로 객체 · 기본 필터 준비\nImpl로 넘김", "col": 4.2, "row": 3.6, "group": "recast", "step": 3 },
+    { "id": "f1", "name": "FindPath", "desc": "Unreal → Recast 좌표\nDetour 3단계 호출", "col": 5.6, "row": 4.8, "group": "pimpl", "step": 4, "strong": true },
+    { "id": "g1", "name": "findNearestPoly", "desc": "시작 · 끝점 → 다각형\n못 찾으면 Fail", "col": 7.0, "row": 4.8, "group": "detour", "step": 5 },
+    { "id": "g2", "name": "findPath", "desc": "A* → 다각형 통로\n(PathCorridor)", "col": 7.0, "row": 6.0, "group": "detour", "step": 6 },
+    { "id": "g3", "name": "끝 다각형까지 닿았나 ?", "shape": "diamond", "col": 7.0, "row": 7.2, "group": "detour" },
+    { "id": "galt", "name": "부분 경로", "desc": "bIsPartial = true\n끝점을 마지막 다각형으로", "col": 8.3, "row": 7.2, "group": "detour", "dashed": true },
+    { "id": "g4", "name": "findStraightPath", "desc": "통로 안 꺾임점\n(Funnel)", "col": 7.0, "row": 8.4, "group": "detour", "step": 7 },
+    { "id": "f2", "name": "결과 채우기", "desc": "Recast → Unreal 좌표\nPathPoints · PathCorridor", "col": 5.6, "row": 8.4, "group": "pimpl" },
+    { "id": "e2", "name": "결과 마무리", "desc": "NavigationDataUsed · bIsReady\nRegisterActivePath", "col": 4.2, "row": 8.4, "group": "recast" },
+    { "id": "a3", "name": "LastPath 저장 → 그리기", "desc": "Success 초록 · Partial 주황\nFail 빨강", "col": 0, "row": 8.4, "group": "trig" }
+  ],
+  "edges": [
+    { "from": "a1", "to": "a2", "kind": "flow" },
+    { "from": "a2", "to": "b1", "kind": "flow", "label": "Query", "strong": true },
+    { "from": "b1", "to": "c1", "kind": "flow", "strong": true },
+    { "from": "c1", "to": "e1", "kind": "flow", "strong": true },
+    { "from": "e1", "to": "f1", "kind": "flow", "strong": true },
+    { "from": "f1", "to": "g1", "kind": "flow", "strong": true },
+    { "from": "g1", "to": "g2", "kind": "flow", "strong": true },
+    { "from": "g2", "to": "g3", "kind": "flow", "strong": true },
+    { "from": "g3", "to": "g4", "kind": "flow", "label": "예", "strong": true },
+    { "from": "g3", "to": "galt", "kind": "alt", "label": "아니오" },
+    { "from": "galt", "to": "g4", "kind": "alt" },
+    { "from": "g4", "to": "f2", "kind": "flow", "label": "꺾임점 · ref", "strong": true },
+    { "from": "f2", "to": "e2", "kind": "flow", "label": "Success", "strong": true },
+    { "from": "e2", "to": "a3", "kind": "flow", "label": "FPathFindingResult", "strong": true }
+  ]
+}

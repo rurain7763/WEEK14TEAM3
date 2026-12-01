@@ -84,3 +84,50 @@ void ANavigationData::RequestDrawingUpdate()
 		RenderingComp->MarkRenderStateDirty();
 	}
 }
+
+FPathFindingResult ANavigationData::FindPath(const FPathFindingQuery& Query) const
+{
+	if (FindPathImplementation == nullptr)
+	{
+		return FPathFindingResult(ENavigationQueryResult::Error);
+	}
+	return (*FindPathImplementation)(Query);
+}
+
+void ANavigationData::RegisterActivePath(const FNavPathSharedPtr& Path) const
+{
+	if (!Path)
+	{
+		return;
+	}
+
+	// 같은 경로 객체를 재사용해 다시 찾으면 중복으로 쌓이지 않게 한다. 사라진 경로도 이참에 뺀다.
+	for (int32 i = ActivePaths.Num() - 1; i >= 0; --i)
+	{
+		const FNavPathSharedPtr Existing = ActivePaths[i].lock();
+		if (!Existing)
+		{
+			ActivePaths.RemoveAt(i);
+		}
+		else if (Existing == Path)
+		{
+			return;
+		}
+	}
+	ActivePaths.Add(Path);
+}
+
+void ANavigationData::InvalidateActivePaths()
+{
+	for (int32 i = ActivePaths.Num() - 1; i >= 0; --i)
+	{
+		if (const FNavPathSharedPtr Path = ActivePaths[i].lock())
+		{
+			Path->Invalidate();
+		}
+		else
+		{
+			ActivePaths.RemoveAt(i);
+		}
+	}
+}
