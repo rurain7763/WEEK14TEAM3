@@ -88,6 +88,7 @@ public:
 	// ---- 경로 질의 ----
 
 	// UE: 가상 함수 대신 함수 포인터. 자식(ARecastNavMesh)이 생성자에서 자기 static FindPath를 넣는다
+	// 작업 스레드의 비동기 질의에서도 사용하기 위함
 	using FFindPathPtr = FPathFindingResult (*)(const FPathFindingQuery& Query);
 	FFindPathPtr FindPathImplementation = nullptr;
 

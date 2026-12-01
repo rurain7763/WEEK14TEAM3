@@ -177,6 +177,11 @@ public:
 	// Slomo-hitstop
 	float GetEffectiveTimeDilation() const;
 	void StartHitStop(float Duration, float Dilation);
+	// UE: AWorldSettings → GameMode의 PlayerControllerClass. Kurisu는 GameMode가 없어 씬(월드)에 클래스 이름을 저장한다.
+	// 비어 있거나 찾지 못하면 AMyPlayerController를 쓴다. 예: "ATopDownPlayerController"
+	UPROPERTY()
+	FString PlayerControllerClass;
+
 	// UE AWorldSettings::TimeDilation. 게임 시간(액터 Tick·물리) 배율. 1이면 실제 속도.
 	void SetGlobalTimeDilation(float Dilation) { GlobalTimeDilation = Dilation < MinTimeDilation ? MinTimeDilation : (Dilation > MaxTimeDilation ? MaxTimeDilation : Dilation); }
 	float GetGlobalTimeDilation() const { return GlobalTimeDilation; }

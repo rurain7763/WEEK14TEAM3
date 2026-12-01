@@ -145,14 +145,6 @@ void ARecastNavMesh::OnNavMeshGenerationFinished()
 
 	// 타일이 바뀌었으니 들고 있던 경로의 다각형 ref가 낡았을 수 있다 (salt만으로는 전체 재빌드 후를 못 잡는다)
 	InvalidateActivePaths();
-
-	if (UWorld* World = GetWorld())
-	{
-		if (UNavigationSystemV1* NavSys = Cast<UNavigationSystemV1>(World->GetNavigationSystem()))
-		{
-			NavSys->OnNavigationGenerationFinished(*this);
-		}
-	}
 }
 
 void ARecastNavMesh::ConstructGenerator()

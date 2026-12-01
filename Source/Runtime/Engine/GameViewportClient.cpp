@@ -36,6 +36,16 @@ UWorld* FGameViewportClient::GetWorld() const
 void FGameViewportClient::MouseMove(FViewport* Viewport, int32 X, int32 Y)
 {
 	HandleUIMouseMove(X, Y);
+
+	// 커서로 월드를 가리키는 컨트롤러(GetHitResultUnderCursor)가 쓸 수 있게 렌더 타깃 기준 위치를 넘긴다
+	if (World)
+	{
+		if (APlayerController* PC = World->GetPlayerController())
+		{
+			const bool bInside = X >= 0 && Y >= 0 && static_cast<uint32>(X) < Width && static_cast<uint32>(Y) < Height;
+			PC->SetMousePosition(static_cast<float>(X), static_cast<float>(Y), bInside);
+		}
+	}
 }
 
 bool FGameViewportClient::InputKey(FViewport* Viewport, int32 Key, bool bDown)
