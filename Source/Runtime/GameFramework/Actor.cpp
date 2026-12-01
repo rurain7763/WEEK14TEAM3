@@ -479,6 +479,8 @@ void AActor::RegisterAllComponents()
 		if (Component && !Component->IsRegistered())
 			Component->RegisterComponentWithWorld(World);
 	}
+
+	PostRegisterAllComponents();
 }
 
 void AActor::UnregisterAllComponents()
@@ -488,6 +490,8 @@ void AActor::UnregisterAllComponents()
 		if (Component && Component->IsRegistered())
 			Component->UnregisterComponent();
 	}
+
+	PostUnregisterAllComponents();
 }
 
 bool AActor::TryGetActorBounds(FBox& OutBounds) const

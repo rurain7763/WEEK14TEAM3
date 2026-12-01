@@ -50,6 +50,18 @@ FQuat FTransform::GetOrientation() const
 	return Rotation;
 }
 
+//det(4x4) = 1 * det(왼쪽 위 3x3) = det(Scale * Rotation) = det(Scale) * det(Rotation) = det(Scale) (because RtR = I)
+float FTransform::GetDeterminant() const
+{
+	return Scale.X * Scale.Y * Scale.Z;
+}
+
+FVector FTransform::TransformPosition(const FVector& V) const
+{
+	const FVector Scaled(V.X * Scale.X, V.Y * Scale.Y, V.Z * Scale.Z);
+	return Rotation.RotateVector(Scaled) + Location;
+}
+
 FTransform FTransform::Identity = FTransform(FVector(0, 0, 0), FVector(1, 1, 1), FRotator(0, 0, 0));
 FTransform FTransform::GetRelativeTransform(const FTransform& Other) const
 {

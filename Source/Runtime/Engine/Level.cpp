@@ -121,7 +121,12 @@ void ULevel::Serialize(FStructuredArchive::FRecord Record)
 
 		if (Actor)
 		{
+			// UE는 저장된 값을 다 읽은 뒤에 컴포넌트를 등록한다(PostLoad → RegisterAllComponents).
+			// SpawnActor가 기본값으로 먼저 등록하므로, 읽는 동안은 등록을 풀었다가 다 읽고 다시 등록한다.
+			// 그래야 충돌 · 트랜스폼처럼 등록 때 판단하는 것(내비 관련 여부, 볼륨 영역, 물리 바디)이 저장된 값으로 정해진다.
+			Actor->UnregisterAllComponents();
 			Actor->Serialize(ActorRecord);
+			Actor->RegisterAllComponents();
 			FString ParentActor, ParentComponent;
 			if (auto Slot = ActorRecord.TryEnterField("ParentActor", false))
 				Slot.GetValue() << ParentActor;

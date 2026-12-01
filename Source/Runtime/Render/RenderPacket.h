@@ -50,6 +50,7 @@ struct FViewContext
 	bool bGameView = false;
 	bool bShowSkeletalMesh = true;
 	bool bShowParticles = true;
+	bool bShowNavigation = false; // UE: EngineShowFlags.Navigation (P 키)
 	float CameraDepth = 0.0f;
 	FMatrix ViewProjection = FMatrix::Identity;
 	void Prepare()

@@ -384,5 +384,14 @@ void UCharacterMovementComponent::SafeMoveWithSlide(const FVector& Delta, const 
 
 	const FVector Slide = ComputeSlideVector(Delta, 1.0f - Hit.Time, Normal, Hit);
 	if (Slide.SizeSquared() > SMALL_NUMBER)
-		MoveUpdatedComponent(Slide, NewRotation, true, &Hit);
+	{
+		// 미끄러지는 이동도 첫 이동과 같은 규칙을 쓴다. 표면에 살짝 묻힌 채 벽을 따라 미끄러지면
+		// Sweep이 시작부터 겹침(Time 0)으로 막히는데, 표면 안쪽으로 들어가는 방향이 아니면 그대로 간다.
+		const FVector SlideStart = UpdatedComponent->GetWorldLocation();
+		if (!MoveUpdatedComponent(Slide, NewRotation, true, &Hit) && Hit.Time <= KINDA_SMALL_NUMBER &&
+		    Hit.ImpactNormal.Dot(Slide) >= 0.0f)
+		{
+			MoveUpdatedComponent(SlideStart + Slide - UpdatedComponent->GetWorldLocation(), NewRotation, false, nullptr);
+		}
+	}
 }

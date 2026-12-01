@@ -13,6 +13,7 @@
 #include "GameFramework/DefaultPawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/MyPlayerController.h"
+#include "UObject/UObjectHash.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Input/InputSystem.h"
 
@@ -48,6 +49,7 @@
 #include "Physics/PhysicsSystem.h"
 #include "Physics/PhysicsAsset.h"
 #include "Physics/Cloth/ClothScene.h"
+#include "NavigationSystem/NavigationSystemBase.h"
 #include "Engine/Engine.h"
 #include "Launch/LaunchEngineLoop.h"
 #include "Components/ShapeComponent.h"
@@ -200,6 +202,20 @@ UWorld::UWorld()
 
 UWorld::~UWorld()
 {
+	// 내비 시스템은 여기서 지우지 않는다. 엔진 종료 때는 DestroyAllObjectsExceptEngine이 UObject를 배열 끝부터 지우는데,
+	// 내비 시스템이 월드보다 먼저 지워진 뒤 이 포인터를 다시 지우면 크래시가 난다.
+	// 월드를 정리할 때(UEngine::DestroyWorld, UE: CleanupWorld) SetNavigationSystem(nullptr)로 지운다.
+}
+
+void UWorld::SetNavigationSystem(UNavigationSystemBase* InNavigationSystem)
+{
+	if (NavigationSystem != nullptr && NavigationSystem != InNavigationSystem)
+	{
+		NavigationSystem->CleanUp();
+		delete NavigationSystem;
+	}
+
+	NavigationSystem = InNavigationSystem;
 }
 
 bool UWorld::Init(FPhysicsSystem* PhysicsSystem)
@@ -232,6 +248,13 @@ bool UWorld::Init(FPhysicsSystem* PhysicsSystem)
 	PersistentLevel->SetWorld(this);
 	Levels.Add(PersistentLevel);
 	CurrentLevel = PersistentLevel;
+
+	// 내비 시스템. 액터가 하나라도 생기기 전에 만들어야 그 컴포넌트들의 등록 알림을 받는다 (UE: InitWorld).
+	// UE는 InitializationValues::bCreateNavigation이 켜진 월드에만 만들고, 에셋 편집기의 미리보기 월드는 끈다.
+	if (WorldType != EWorldType::EditorPreview)
+	{
+		FNavigationSystem::AddNavigationSystemToWorld(*this);
+	}
 
 	// 카메라 생성
 	CreateMainCamera();
@@ -322,6 +345,13 @@ void UWorld::Tick(float RealDeltaTime)
 	{
 		SCOPE_CYCLE_COUNTER(STAT_UpdateAllTransforms);
 		Scene.UpdateAllTransforms();
+	}
+
+	// 내비 시스템 (UE LevelTick.cpp: 액터 Tick 전에, 월드 종류와 상관없이 부른다)
+	// 지난 프레임에 쌓인 옥트리 등록 요청을 여기서 처리한다.
+	if (NavigationSystem != nullptr)
+	{
+		NavigationSystem->Tick(DeltaTime);
 	}
 
 	if (IsGameWorld())
@@ -1078,7 +1108,7 @@ bool UWorld::SweepSingle(const FRay& WorldRay, float MaxDistance, float Radius, 
 	    [&](FPrimitiveSceneProxy* Proxy, float& InOutNearestT)
 	    {
 		    UPrimitiveComponent* Component = Proxy ? Proxy->GetComponent() : nullptr;
-		    if (!Component || !Component->IsShown(true) ||
+		    if (!Component || !Component->IsShown(true) || !Component->BlocksCPUSweep() ||
 		        !Component->GetOwner() || !Component->GetOwner()->GetActorEnableCollision() ||
 		        Component->GetOwner() == IgnoreActor || Component->GetOwner()->GetWorld() != this)
 			    return false;
@@ -1154,7 +1184,7 @@ void UWorld::GatherSweepCandidates(const FBox& Bounds, const AActor* IgnoreActor
 	    {
 		    // SweepSingle의 메시 경로와 같은 조건. 메시가 없는 프록시(파티클, 빌보드)는 제외
 		    UPrimitiveComponent* Component = Proxy ? Proxy->GetComponent() : nullptr;
-		    if (!Component || !Proxy->GetMesh() || !Component->IsShown(true))
+		    if (!Component || !Proxy->GetMesh() || !Component->IsShown(true) || !Component->BlocksCPUSweep())
 			    return;
 		    const AActor* Owner = Component->GetOwner();
 		    if (!Owner || Owner == IgnoreActor || !Owner->GetActorEnableCollision() || Owner->GetWorld() != this)
@@ -1346,7 +1376,17 @@ void UWorld::BeginPlay()
 		PlayerPawn = SpawnActor<ADefaultPawn>(NAME_None, &Transform);
 	}
 	if (!PlayerController)
-		PlayerController = SpawnActor<AMyPlayerController>();
+	{
+		UClass* ControllerClass = PlayerControllerClass.empty() ? nullptr : FindClass(PlayerControllerClass);
+		if (ControllerClass && ControllerClass->IsChildOf(APlayerController::StaticClass()))
+			PlayerController = Cast<APlayerController>(SpawnActor(ControllerClass));
+		else
+		{
+			if (!PlayerControllerClass.empty())
+				KRS_LOG(Warning, "PlayerControllerClass '{}' is not a player controller class. Using AMyPlayerController.", PlayerControllerClass);
+			PlayerController = SpawnActor<AMyPlayerController>();
+		}
+	}
 
 	if (PlayerController)
 		PlayerController->SpawnPlayerCameraManager();

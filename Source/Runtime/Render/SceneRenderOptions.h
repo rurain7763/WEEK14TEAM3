@@ -34,6 +34,7 @@ struct FSceneRenderOptions
 	bool bShowCameraOverlay = true;
 	bool bShowSkeletalMesh = true;
 	bool bShowParticles = true;
+	bool bShowNavigation = false;
 	bool bUsePreviewSkybox = false;
 
 	ELightingModel LightingModel = ELightingModel::Gouraud;

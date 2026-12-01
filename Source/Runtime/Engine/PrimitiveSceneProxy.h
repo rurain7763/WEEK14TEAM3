@@ -20,6 +20,9 @@ public:
 	virtual void UpdateRenderState();
 
 	virtual bool HasDynamicMeshElements() const { return false; }
+
+	// 뷰의 표시 플래그로 이 프록시를 그릴지 (UE: GetViewRelevance의 bDrawRelevance). 기본은 항상 그린다.
+	virtual bool IsShownInView(const FViewContext& View) const { return true; }
 	virtual void GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View);
 
 	bool IsSkinned() const { return bSkinned; }

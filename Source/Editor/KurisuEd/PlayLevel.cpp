@@ -26,6 +26,7 @@
 #include "GameFramework/Actor/SpotLightActor.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/DefaultPawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/StaticMeshComponent.h"
 #include "Math/BoxSphereBounds.h"
 #include "Components/PointLightComponent.h"
@@ -254,8 +255,37 @@ void UEditorEngine::TickPIEInput(float DeltaTime)
 			MouseX = static_cast<float>(Cursor.x - PIECaptureCenterX);
 			MouseY = static_cast<float>(Cursor.y - PIECaptureCenterY);
 		}
-		if (bCaptureStartedThisFrame || !RecenterPIEMouseCapture())
+		if (WantsPIEMouseCursor())
+		{
+			// 커서 모드: 커서를 보이고 자유롭게 움직이게 둔다. 시점 회전에 쓰지 않으므로 이동량은 버리고,
+			// 렌더 타깃 기준 커서 위치를 넘겨 클릭한 곳으로 광선을 쏠 수 있게 한다.
+			if (bPIECursorHidden)
+			{
+				::ShowCursor(TRUE);
+				bPIECursorHidden = false;
+			}
+			ClipPIEMouseCapture();
 			MouseX = MouseY = 0.0f;
+			int32 Left, Top, Right, Bottom;
+			if (::GetCursorPos(&Cursor) && GetPIECaptureScreenRect(Left, Top, Right, Bottom))
+			{
+				const float U = static_cast<float>(Cursor.x - Left) / static_cast<float>(Right - Left);
+				const float V = static_cast<float>(Cursor.y - Top) / static_cast<float>(Bottom - Top);
+				GameViewport.MouseMove(nullptr,
+				                       static_cast<int32>(U * GameViewport.GetWidth()),
+				                       static_cast<int32>(V * GameViewport.GetHeight()));
+			}
+		}
+		else
+		{
+			if (!bPIECursorHidden)
+			{
+				::ShowCursor(FALSE);
+				bPIECursorHidden = true;
+			}
+			if (bCaptureStartedThisFrame || !RecenterPIEMouseCapture())
+				MouseX = MouseY = 0.0f;
+		}
 	}
 	GameViewport.InputAxis(nullptr, 0, EGameInputAxis::MouseX, MouseX, DeltaTime);
 	GameViewport.InputAxis(nullptr, 0, EGameInputAxis::MouseY, MouseY, DeltaTime);
@@ -292,6 +322,22 @@ bool UEditorEngine::GetPIECaptureScreenRect(int32& OutLeft, int32& OutTop, int32
 	return OutRight - OutLeft > 2 && OutBottom - OutTop > 2;
 }
 
+bool UEditorEngine::WantsPIEMouseCursor() const
+{
+	const APlayerController* PC = PlayWorld ? PlayWorld->GetPlayerController() : nullptr;
+	return PC && PC->bShowMouseCursor;
+}
+
+bool UEditorEngine::ClipPIEMouseCapture()
+{
+	int32 Left, Top, Right, Bottom;
+	if (!GetPIECaptureScreenRect(Left, Top, Right, Bottom))
+		return false;
+	const RECT Clip{Left, Top, Right, Bottom};
+	::ClipCursor(&Clip);
+	return true;
+}
+
 bool UEditorEngine::RecenterPIEMouseCapture()
 {
 	int32 Left, Top, Right, Bottom;
@@ -309,10 +355,18 @@ bool UEditorEngine::RecenterPIEMouseCapture()
 void UEditorEngine::BeginPIEMouseCapture()
 {
 	bPendingPIEMouseCapture = false;
-	if (bGameMouseCaptured || !RecenterPIEMouseCapture())
+	if (bGameMouseCaptured)
+		return;
+	// 커서 모드는 클릭한 자리를 그대로 두어야 하므로 가두기만 한다
+	const bool bShowCursor = WantsPIEMouseCursor();
+	if (!(bShowCursor ? ClipPIEMouseCapture() : RecenterPIEMouseCapture()))
 		return;
 	bGameMouseCaptured = true;
-	::ShowCursor(FALSE);
+	if (!bShowCursor)
+	{
+		::ShowCursor(FALSE);
+		bPIECursorHidden = true;
+	}
 	// 숨은 커서가 에디터 UI(툴바, 패널)를 누르거나 hover하지 않게 한다
 	ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse;
 }
@@ -324,7 +378,11 @@ void UEditorEngine::EndPIEMouseCapture()
 		return;
 	bGameMouseCaptured = false;
 	::ClipCursor(nullptr);
-	::ShowCursor(TRUE);
+	if (bPIECursorHidden)
+	{
+		::ShowCursor(TRUE);
+		bPIECursorHidden = false;
+	}
 	ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
 
 	// 캡처 중 SetCursorPos가 만든 이동이 풀린 직후 델타로 튀지 않게 현재 위치로 맞춘다

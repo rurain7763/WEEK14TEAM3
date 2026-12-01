@@ -37,6 +37,7 @@ UMaterial* UMaterial::CreateInstance(const UMaterial* Source)
 	Instance->BlendState = Source->BlendState;
 	Instance->DepthStencilState = Source->DepthStencilState;
 	Instance->SamplerState = Source->SamplerState;
+	Instance->RasterizerOverride = Source->RasterizerOverride;
 	Instance->BaseColor = Source->BaseColor;
 	Instance->SpecularColor = Source->SpecularColor;
 	Instance->Shininess = Source->Shininess;

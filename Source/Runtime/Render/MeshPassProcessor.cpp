@@ -171,6 +171,8 @@ namespace
 			if (!Pipeline || !Pipeline->Shader)
 				return false;
 			Batch.Pipeline = *Pipeline;
+			if (Material->RasterizerOverride != ERasterizerState::Count && !View.bIsWireframe)
+				Batch.Pipeline.RasterizerState = Material->RasterizerOverride;
 			Batch.bForceWireframe = View.bIsWireframe;
 			if (Material->PSOType == EPSOType::StaticMesh_Opaque ||
 			    Material->PSOType == EPSOType::StaticMesh_Translucent ||

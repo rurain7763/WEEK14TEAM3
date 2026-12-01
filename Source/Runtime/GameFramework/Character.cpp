@@ -14,6 +14,9 @@ ACharacter::ACharacter()
 
 	SkeletalMeshComponent = CreateDefaultSubobject<USkeletalMeshComponent>("SkeletalMeshComponent");
 	SkeletalMeshComponent->SetupAttachment(CapsuleComponent);
+	// UE ACharacter와 같다. 캐릭터 자신의 몸이 NavMesh 지오메트리로 들어가 자기 길을 막으면 안 된다.
+	CapsuleComponent->SetCanEverAffectNavigation(false);
+	SkeletalMeshComponent->SetCanEverAffectNavigation(false);
 
 	CharacterMovementComponent = CreateDefaultSubobject<UCharacterMovementComponent>("CharacterMovementComponent");
 }

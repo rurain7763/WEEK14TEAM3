@@ -6,6 +6,9 @@
 #include "Camera/CameraShakeBase.h"
 #include <cstring>
 #include "GameFramework/DefaultPawn.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Collision/HitResult.h"
 
 APlayerController::APlayerController()
     : ControlRotation(FRotator::Identitiy)
@@ -28,14 +31,18 @@ void APlayerController::ProcessPlayerInput(float DeltaTime)
 	const float Right = static_cast<float>(bKeyDown[static_cast<int32>(EKeyCode::D)]) -
 	                    static_cast<float>(bKeyDown[static_cast<int32>(EKeyCode::A)]);
 
-	PossessedPawn->AddControllerYawInput(MouseAxisX * LookSensitivity);
-	PossessedPawn->AddControllerPitchInput(MouseAxisY * LookSensitivity);
+	// 커서 모드에서는 마우스가 바닥을 가리키는 데 쓰이므로 시점을 돌리지 않는다
+	if (!bShowMouseCursor)
+	{
+		PossessedPawn->AddControllerYawInput(MouseAxisX * LookSensitivity);
+		PossessedPawn->AddControllerPitchInput(MouseAxisY * LookSensitivity);
 
-	// ControlRotation 업데이트
-	ControlRotation.Yaw += MouseAxisX * LookSensitivity;
-	ControlRotation.Pitch = FMath::Clamp(
-	    ControlRotation.Pitch + MouseAxisY * LookSensitivity,
-	    -89.9f, 89.9f);
+		// ControlRotation 업데이트
+		ControlRotation.Yaw += MouseAxisX * LookSensitivity;
+		ControlRotation.Pitch = FMath::Clamp(
+		    ControlRotation.Pitch + MouseAxisY * LookSensitivity,
+		    -89.9f, 89.9f);
+	}
 
 	MouseAxisX = MouseAxisY = 0.0f;
 	if (IsMoveInputIgnored())
@@ -133,6 +140,7 @@ void APlayerController::ClearInputState()
 {
 	std::memset(bKeyDown, 0, sizeof(bKeyDown));
 	MouseAxisX = MouseAxisY = 0.0f;
+	bMousePositionValid = false;
 }
 void APlayerController::SpawnPlayerCameraManager()
 {
@@ -149,4 +157,58 @@ void APlayerController::UpdateCameraManager(float DeltaTime)
 	{
 		PlayerCameraManager->UpdateCamera(DeltaTime);
 	}
+}
+
+void APlayerController::SetMousePosition(float X, float Y, bool bValid)
+{
+	MousePositionX = X;
+	MousePositionY = Y;
+	bMousePositionValid = bValid;
+}
+
+bool APlayerController::GetMousePosition(float& OutX, float& OutY) const
+{
+	OutX = MousePositionX;
+	OutY = MousePositionY;
+	return bMousePositionValid;
+}
+
+bool APlayerController::DeprojectScreenPositionToWorld(float ScreenX, float ScreenY, FVector& OutWorldLocation, FVector& OutWorldDirection) const
+{
+	// 화면에 실제로 그려지는 시점은 PlayerCameraManager 캐시다 (FGameViewportClient::CalcSceneView와 같은 값)
+	if (!PlayerCameraManager || !PlayerCameraManager->HasCameraCache() || !GEngine || !GetWorld())
+		return false;
+	const FWorldContext* Context = GEngine->GetWorldContextFromWorld(GetWorld());
+	const FGameViewportClient* Viewport = Context ? Context->GameViewport.get() : nullptr;
+	if (!Viewport || Viewport->GetWidth() == 0 || Viewport->GetHeight() == 0)
+		return false;
+
+	const float Width = static_cast<float>(Viewport->GetWidth());
+	const float Height = static_cast<float>(Viewport->GetHeight());
+	FMinimalViewInfo POV = PlayerCameraManager->GetCameraCachePOV();
+	POV.AspectRatio = Width / Height;
+
+	// 픽셀 → NDC(-1~1, y는 위가 +) → 가까운 면(z=0)과 먼 면(z=1)의 두 점을 월드로 되돌린다
+	const float NDCX = 2.0f * ScreenX / Width - 1.0f;
+	const float NDCY = 1.0f - 2.0f * ScreenY / Height;
+	const FMatrix InvViewProjection = (POV.CalculateViewMatrix() * POV.CalculateProjectionMatrix()).Inverse();
+	FVector4 Near = FVector4(NDCX, NDCY, 0.0f, 1.0f) * InvViewProjection;
+	FVector4 Far = FVector4(NDCX, NDCY, 1.0f, 1.0f) * InvViewProjection;
+	Near /= Near.W;
+	Far /= Far.W;
+
+	OutWorldLocation = FVector(Near.X, Near.Y, Near.Z);
+	OutWorldDirection = (FVector(Far.X, Far.Y, Far.Z) - OutWorldLocation).GetSafeNormal();
+	return true;
+}
+
+bool APlayerController::GetHitResultUnderCursor(ECollisionChannel TraceChannel, FHitResult& OutHit) const
+{
+	float MouseX = 0.0f, MouseY = 0.0f;
+	FVector Origin, Direction;
+	if (!GetMousePosition(MouseX, MouseY) || !DeprojectScreenPositionToWorld(MouseX, MouseY, Origin, Direction))
+		return false;
+	// UE HitResultTraceDistance 기본값
+	constexpr float TraceDistance = 100000.0f;
+	return GetWorld()->LineTraceSingleByChannel(OutHit, Origin, Origin + Direction * TraceDistance, TraceChannel);
 }

@@ -23,6 +23,9 @@
 #include "Engine/Level.h"
 #include "GameFramework/Actor.h"
 #include "Asset/AssetManager.h"
+#include "Components/BrushComponent.h"
+#include "NavigationSystem/NavMesh/NavMeshRenderingComponent.h"
+#include "AIModule/PathFollowingComponent.h"
 
 FLevelEditorViewportClient* GCurrentLevelEditingViewportClient = nullptr;
 
@@ -143,6 +146,7 @@ void FLevelEditorViewportClient::Draw(FRenderer* Renderer)
 		EngineShowFlags.bShowCameraOverlay = S.bShowCameraOverlay;
 		EngineShowFlags.bShowSkeletalMesh = S.bShowSkeletalMesh;
 		EngineShowFlags.bShowParticles = S.bShowParticles;
+		EngineShowFlags.bShowNavigation = S.bShowNavigation;
 		EngineShowFlags.bDrawPrimitives = S.bDrawPrimitives;
 		EngineShowFlags.bDrawDecals = S.bDrawDecals;
 		EngineShowFlags.bDecalCulling = S.bDecalCulling;
@@ -254,6 +258,13 @@ void FLevelEditorViewportClient::Draw(const FSceneView* View, FScenePassCallback
 
 			// 이 뷰포트가 보고 있는 월드의 것을 그린다. PIE와 SIE 중에는 PIE 월드다.
 			DrawCollisionShapes(GetWorld(), LineBatcher, SelectedActor);
+			// 볼륨(NavMeshBoundsVolume 등)은 UE처럼 항상 와이어 상자로 보인다
+			DrawBrushComponents(GetWorld(), LineBatcher);
+			if (EngineShowFlags.bShowNavigation)
+			{
+				DrawNavMeshDebugLines(GetWorld(), LineBatcher);
+				DrawPathFollowingDebug(GetWorld(), LineBatcher);
+			}
 			DrawSpringArms(GetWorld(), LineBatcher, SelectedActor);
 			if (EngineShowFlags.bShowParticles)
 			{
