@@ -6,11 +6,26 @@
 #include "Core/Misc/Paths.h"
 #include "Render/ImageLoader.h"
 #include "Render/Material.h"
+#include "Render/Texture2D.h"
 #include "UObject/UObjectGlobals.h"
 
 namespace
 {
 	constexpr int32 TestRawSize = 257;
+
+	// 지형 텍스처 참조를 에셋 경로로 저장하고 로드할 때 다시 찾는다.
+	void SerializeLandscapeTexture(FStructuredArchive::FSlot Slot, UTexture2D*& Texture)
+	{
+		FArchive& Ar = Slot.GetUnderlyingArchive();
+		FString Path = Ar.IsSaving() && Texture ? Texture->GetPath() : FString{};
+		Slot << Path;
+		if (Ar.IsLoading())
+		{
+			Texture = Path.empty() ? nullptr : UAssetManager::GetAssetByPath<UTexture2D>(Path);
+			if (!Texture && !Path.empty())
+				Texture = UAssetManager::Get().LoadTexture(Path);
+		}
+	}
 }
 
 ALandscapeActor::ALandscapeActor()
@@ -39,6 +54,27 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 		{
 			HeightMapRecord << HeightMap[i];
 		}
+	}
+
+	if (auto SettingsSlot = Record.TryEnterField("LandscapeMaterialSettings", true))
+	{
+		auto Settings = SettingsSlot->EnterRecord();
+		SerializeLandscapeTexture(Settings.EnterField("SplatMap"), SplatMap);
+
+		int32 LayerCount = MaxLayerCount;
+		auto LayerArray = Settings.EnterArray("Layers", LayerCount);
+		for (int32 Index = 0; Index < LayerCount; ++Index)
+		{
+			FLandscapeLayer ExtraLayer;
+			FLandscapeLayer& Layer = Index < MaxLayerCount ? Layers[Index] : ExtraLayer;
+			auto LayerRecord = LayerArray.EnterElement().EnterRecord();
+			SerializeLandscapeTexture(LayerRecord.EnterField("Albedo"), Layer.AlbedoTexture);
+			SerializeLandscapeTexture(LayerRecord.EnterField("Normal"), Layer.NormalTexture);
+			LayerRecord << SA_VALUE("TileScale", Layer.TileScale);
+		}
+
+		if (Ar.IsLoading())
+			SyncLandscapeMaterial();
 	}
 }
 
