@@ -17,7 +17,7 @@ cbuffer LandscapeMaterialParams : register(b2)
     float4 BaseColor;
     float4 SpecularColorShininess; // rgb: 정반사 색상, w: 광택 지수
     float4 LayerTileScales;        // x~w: 레이어 0~3 월드 타일 스케일
-    float4 LayerNormalEncodings;   // x~w: Phase 2용 레이어 0~3 노멀맵 인코딩
+    float4 LayerNormalEncodings;   // x~w: 레이어 0~3 노멀맵 인코딩
     uint4 LandscapeFlags;          // x: SplatMap 유무, y: Albedo 유효 비트마스크, z: 노멀 Y 반전, w: 예약
 };
 
@@ -39,14 +39,12 @@ struct VS_OUT
     float4 Position : SV_POSITION;
     float4 Color : COLOR;
     float2 SplatUV : TEXCOORD0;
+    float3 WorldPosition : TEXCOORD3;
     float3 WorldNormal : TEXCOORD4;
-    float4 WorldTangent : TEXCOORD5;
 #if LIGHTING_MODEL_GOURAUD
     float3 VertexDiffuse : TEXCOORD1;
     float3 VertexSpecular : TEXCOORD2;
-    float3 WorldPosition : TEXCOORD3;
 #elif !VIEW_MODE_WORLD_NORMAL
-    float3 WorldPosition : TEXCOORD1;
     float ViewDepth : TEXCOORD2;
 #endif
 };
@@ -60,12 +58,81 @@ struct FLandscapeOutput
 };
 
 // 정점 보간 법선을 안전하게 정규화한다.
-float3 GetShadingNormal(VS_OUT Input)
+float3 GetLandscapeGeometryNormal(VS_OUT Input)
 {
     float LengthSquared = dot(Input.WorldNormal, Input.WorldNormal);
     return LengthSquared > 1.0e-8f
         ? Input.WorldNormal * rsqrt(LengthSquared)
         : float3(0.0f, 0.0f, 1.0f);
+}
+
+// 단위 월드 법선 N과 타일링 축으로 지형의 T와 B를 만든다.
+bool BuildLandscapeTangentBasis(float3 N, out float3 T, out float3 B)
+{
+    if (abs(N.z) < 1.0e-4f)
+    {
+        // XY 투영이 거의 선이 되면 타일링 방향을 안정적으로 정할 수 없다.
+        T = 0.0f;
+        B = 0.0f;
+        return false;
+    }
+
+    // V를 고정하고 U가 증가하는 쪽으로 지형 표면을 따라간다.
+    float AxisSign = sign(N.z);
+    T = normalize(float3(N.z, 0.0f, -N.x)) * AxisSign;
+    B = cross(N, T) * AxisSign;
+    return true;
+}
+
+// Albedo와 노멀 블렌딩에 공통으로 쓸 레이어 가중치를 읽는다.
+float4 GetLandscapeLayerWeights(float2 SplatUV)
+{
+    const float4 DefaultWeights = float4(1.0f, 0.0f, 0.0f, 0.0f);
+    if (LandscapeFlags.x == 0u)
+        return DefaultWeights;
+
+    float4 Weights = SplatMap.Sample(SplatSampler, SplatUV);
+    float WeightSum = dot(Weights, 1.0f);
+    return WeightSum > 1.0e-5f ? Weights / WeightSum : DefaultWeights;
+}
+
+// 레이어 노멀맵을 공통 탄젠트 공간의 방향으로 복원한다.
+float3 SampleLandscapeLayerNormal(Texture2D LayerTexture, float2 WorldXY, float TileScale, float Encoding)
+{
+    if (Encoding == 0.0f || TileScale == 0.0f)
+        return float3(0.0f, 0.0f, 1.0f);
+
+    float3 MapNormal = DecodeMapNormal(LayerTexture.Sample(LayerSampler, WorldXY * TileScale).rgb, Encoding);
+    if (LandscapeFlags.z != 0u)
+        MapNormal.y = -MapNormal.y;
+    // 음수 타일 스케일은 U와 V 방향을 모두 뒤집는다.
+    MapNormal.xy *= sign(TileScale);
+    return MapNormal;
+}
+
+// 레이어 노멀의 가중합을 월드 공간 조명 법선으로 변환한다.
+float3 EvaluateLandscapeNormal(VS_OUT Input, float4 Weights)
+{
+    float3 N = GetLandscapeGeometryNormal(Input);
+    if (dot(LayerNormalEncodings, 1.0f) == 0.0f)
+        return N;
+
+    float3 T, B;
+    if (!BuildLandscapeTangentBasis(N, T, B))
+        return N;
+
+    float2 WorldXY = Input.WorldPosition.xy;
+    float3 Blended = SampleLandscapeLayerNormal(LayerNormal0, WorldXY, LayerTileScales.x, LayerNormalEncodings.x) * Weights.r;
+    if (LandscapeFlags.x != 0u)
+    {
+        Blended += SampleLandscapeLayerNormal(LayerNormal1, WorldXY, LayerTileScales.y, LayerNormalEncodings.y) * Weights.g;
+        Blended += SampleLandscapeLayerNormal(LayerNormal2, WorldXY, LayerTileScales.z, LayerNormalEncodings.z) * Weights.b;
+        Blended += SampleLandscapeLayerNormal(LayerNormal3, WorldXY, LayerTileScales.w, LayerNormalEncodings.w) * Weights.a;
+    }
+
+    float3 WorldNormal = T * Blended.x + B * Blended.y + N * Blended.z;
+    float LengthSquared = dot(WorldNormal, WorldNormal);
+    return LengthSquared > 1.0e-8f ? WorldNormal * rsqrt(LengthSquared) : N;
 }
 
 #if !VIEW_MODE_WORLD_NORMAL
@@ -83,32 +150,23 @@ float3 SampleLayerAlbedo(Texture2D LayerTexture, float2 WorldXY, float TileScale
 }
 
 // SplatMap 가중치에 따라 4개 레이어의 Albedo를 선형 블렌딩한다.
-float3 EvaluateLandscapeAlbedo(VS_OUT Input)
+float3 EvaluateLandscapeAlbedo(VS_OUT Input, float4 Weights)
 {
     float2 WorldXY = Input.WorldPosition.xy;
     float3 FallbackColor = Input.Color.rgb;
+    float3 Albedo0 = SampleLayerAlbedo(LayerAlbedo0, WorldXY, LayerTileScales.x, 1u, FallbackColor);
 
     if (LandscapeFlags.x == 0u)
-    {
-        return SampleLayerAlbedo(LayerAlbedo0, WorldXY, LayerTileScales.x, 1u, FallbackColor);
-    }
-    else
-    {
-        float4 Weights = SplatMap.Sample(SplatSampler, Input.SplatUV);
-        float WeightSum = dot(Weights, 1.0f);
-        // 가중치 합이 0인 픽셀에서 0 나누기를 막고 레이어 0으로 폴백한다.
-        Weights = WeightSum > 1.0e-5f ? (Weights / WeightSum) : float4(1.0f, 0.0f, 0.0f, 0.0f);
+        return Albedo0;
 
-        float3 Albedo0 = SampleLayerAlbedo(LayerAlbedo0, WorldXY, LayerTileScales.x, 1u, FallbackColor);
-        float3 Albedo1 = SampleLayerAlbedo(LayerAlbedo1, WorldXY, LayerTileScales.y, 2u, FallbackColor);
-        float3 Albedo2 = SampleLayerAlbedo(LayerAlbedo2, WorldXY, LayerTileScales.z, 4u, FallbackColor);
-        float3 Albedo3 = SampleLayerAlbedo(LayerAlbedo3, WorldXY, LayerTileScales.w, 8u, FallbackColor);
+    float3 Albedo1 = SampleLayerAlbedo(LayerAlbedo1, WorldXY, LayerTileScales.y, 2u, FallbackColor);
+    float3 Albedo2 = SampleLayerAlbedo(LayerAlbedo2, WorldXY, LayerTileScales.z, 4u, FallbackColor);
+    float3 Albedo3 = SampleLayerAlbedo(LayerAlbedo3, WorldXY, LayerTileScales.w, 8u, FallbackColor);
 
-        return Weights.r * Albedo0
-             + Weights.g * Albedo1
-             + Weights.b * Albedo2
-             + Weights.a * Albedo3;
-    }
+    return Weights.r * Albedo0
+         + Weights.g * Albedo1
+         + Weights.b * Albedo2
+         + Weights.a * Albedo3;
 }
 #endif
 
@@ -122,8 +180,8 @@ VS_OUT Landscape_VS(FVertexFactoryInput Input)
     Output.Position = mul(ViewPosition, Projection);
     Output.Color = VF.Color;
     Output.SplatUV = VF.UV;
+    Output.WorldPosition = WorldPosition.xyz;
     Output.WorldNormal = VF.WorldNormal;
-    Output.WorldTangent = VF.WorldTangent;
 
 #if LIGHTING_MODEL_GOURAUD
     Output.VertexDiffuse = 1.0f;
@@ -135,24 +193,23 @@ VS_OUT Landscape_VS(FVertexFactoryInput Input)
         Output.VertexDiffuse = Lit.Diffuse;
         Output.VertexSpecular = Lit.Specular;
     }
-    Output.WorldPosition = WorldPosition.xyz;
 #elif !VIEW_MODE_WORLD_NORMAL
-    Output.WorldPosition = WorldPosition.xyz;
     Output.ViewDepth = ViewPosition.x;
 #endif
     return Output;
 }
 
-// 4레이어 Splat Albedo에 기존 Forward 조명과 그림자를 적용한다.
+// 레이어 색과 노멀을 섞어 조명 또는 World Normal 색을 출력한다.
 FLandscapeOutput Landscape_PS(VS_OUT Input)
 {
     FLandscapeOutput Output;
-    float3 ShadingNormal = GetShadingNormal(Input);
+    float4 Weights = GetLandscapeLayerWeights(Input.SplatUV);
+    float3 ShadingNormal = EvaluateLandscapeNormal(Input, Weights);
 
 #if VIEW_MODE_WORLD_NORMAL
     Output.LitColor = float4(ShadingNormal * 0.5f + 0.5f, 1.0f);
 #else
-    float3 Albedo = EvaluateLandscapeAlbedo(Input) * BaseColor.rgb;
+    float3 Albedo = EvaluateLandscapeAlbedo(Input, Weights) * BaseColor.rgb;
     float3 Diffuse = 1.0f;
     float3 Specular = 0.0f;
 
