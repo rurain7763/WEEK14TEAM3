@@ -85,8 +85,8 @@ void FRenderResourceManager::InitPipelineStates()
 	{
 		const FString Path = "EngineResources/Shaders/LandscapeLit.hlsl";
 		const FString Key = Path + "#" + Name;
-		// 지형은 스키닝·파티클을 쓰지 않으므로 Local 정점 형식 변형만 컴파일한다.
-		CompileLocalVertexFactoryVariant(Path, Key, Name);
+		// 지형은 스키닝·파티클을 쓰지 않으므로 Local과 Landscape 정점 형식 변형만 컴파일한다.
+		CompileLandscapeVertexFactoryVariants(Path, Key, Name);
 	}
 }
 
@@ -180,7 +180,7 @@ void FRenderResourceManager::ScanShaders(const fs::path& ShaderRoot)
 		FString Path = FPaths::ToUtf8(Entry.path().lexically_relative(FPaths::EngineDir()));
 		// 메시를 그리는 셰이더는 VertexFactory.hlsli를 통해 정점을 받으므로 정점 타입마다 변형을 만든다
 		if (Path == "EngineResources/Shaders/LandscapeLit.hlsl")
-			CompileLocalVertexFactoryVariant(Path, Path, nullptr);
+			CompileLandscapeVertexFactoryVariants(Path, Path, nullptr);
 		else if (Source.find("VertexFactory.hlsli") != std::string::npos)
 			CompileVertexFactoryVariants(Path, Path, nullptr);
 		else
@@ -257,10 +257,10 @@ FString FRenderResourceManager::MakeVFKey(const FString& BaseKey, EVertexFactory
 	return BaseKey + "#" + GetVertexFactoryTypeInfo(VF).Name;
 }
 
-// Local 정점 형식 하나만 쓰는 셰이더 변형을 컴파일해 등록한다.
-void FRenderResourceManager::CompileLocalVertexFactoryVariant(const FString& Path, const FString& BaseKey, const char* ExtraMacro)
+// 지정한 정점 형식 하나에 해당하는 셰이더 변형을 컴파일해 등록한다.
+void FRenderResourceManager::CompileVertexFactoryVariant(const FString& Path, const FString& BaseKey, const char* ExtraMacro, EVertexFactoryType VF)
 {
-	const FVertexFactoryTypeInfo& Info = GetVertexFactoryTypeInfo(EVertexFactoryType::Local);
+	const FVertexFactoryTypeInfo& Info = GetVertexFactoryTypeInfo(VF);
 	if (Info.Elements.empty())
 		return;
 
@@ -292,9 +292,17 @@ void FRenderResourceManager::CompileLocalVertexFactoryVariant(const FString& Pat
 	FPixelShader* PSRaw = PS.get();
 	VertexShaderMap[VSCSOPath] = std::move(VS);
 	PixelShaderMap[PSCSOPath] = std::move(PS);
-	ShaderProgramMap[BaseKey] = MakeUnique<FShaderProgram>(VSRaw, PSRaw);
-	ShaderProgramMap[BaseKey]->Name = BaseKey;
-	ShaderProgramMap[BaseKey]->bUsesVertexFactory = true;
+	const FString Key = MakeVFKey(BaseKey, VF);
+	ShaderProgramMap[Key] = MakeUnique<FShaderProgram>(VSRaw, PSRaw);
+	ShaderProgramMap[Key]->Name = Key;
+	ShaderProgramMap[Key]->bUsesVertexFactory = true;
+}
+
+// 지형 셰이더의 기본(Local) 조회 키와 실제 지형(Landscape) 정점 변형을 함께 등록한다.
+void FRenderResourceManager::CompileLandscapeVertexFactoryVariants(const FString& Path, const FString& BaseKey, const char* ExtraMacro)
+{
+	CompileVertexFactoryVariant(Path, BaseKey, ExtraMacro, EVertexFactoryType::Local);
+	CompileVertexFactoryVariant(Path, BaseKey, ExtraMacro, EVertexFactoryType::Landscape);
 }
 
 // 정점 타입마다 VS/PS를 같은 매크로로 컴파일하고, VS 입력 레이아웃은 정점 타입이 정한 것으로 만든다

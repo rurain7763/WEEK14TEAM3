@@ -35,6 +35,9 @@ public:
 	UPROPERTY(EditAnywhere)
 	float GroundFriction = 8.0f;
 
+	UPROPERTY(EditAnywhere)
+	float WalkableFloorAngle = 44.0f;
+
 	// UE: 가속(입력) 방향으로 캐릭터를 RotationRate만큼씩 돌린다.
 	// Controller 입력으로 몸을 직접 돌리는 Pawn(ACharacter 기본 Yaw 입력)과 같이 켜면 서로 싸운다
 	UPROPERTY(EditAnywhere)
@@ -89,7 +92,7 @@ protected:
 	// 걷는 중 이동이 끝난 뒤 바닥에 발을 붙인다. 바닥이 없으면 Falling
 	void MaintainFloor();
 	// 캡슐 중심에서 아래로 (반높이 + ExtraDistance)만큼 바닥을 찾는다. Hit.Distance는 중심~바닥 거리
-	bool FindFloor(float ExtraDistance, FHitResult& OutHit) const;
+	bool FindFloor(float ExtraDistance, FHitResult& OutHit, float& OutGap) const;
 	float GetCapsuleHalfHeight() const;
 	// 바닥 판정을 쓸 수 있는지 (Actor 충돌이 켜져 있고 World가 있을 때)
 	bool CanUseFloor() const;

@@ -3,6 +3,8 @@
 #include "Engine/EngineTypes.h"
 #include "Engine/PrimitiveSceneProxy.h"
 #include "Render/ObjectConstants.h"
+#include "Render/StaticMeshData.h"
+#include "Render/VertexFactory.h"
 
 class UMaterial;
 class UPrimitiveComponent;
@@ -11,18 +13,18 @@ class UStaticMesh;
 struct FLandscapeSharedBuffers
 {
 	const static int32 MaxIndicesBufferCount = 5;
-	const static int32 MinComponentSizeQuads = 8;
+	const static uint32 MinComponentSizeQuads = 8;
 
-	struct FIndexBufferEntry
-	{
-		TUniquePtr<FIndexBuffer> IndicesBuffers[4][4];
-	};
+	TUniquePtr<FStaticMeshData> MeshData;
+	TUniquePtr<FVertexBuffer> VertexBuffer;
 
 	TUniquePtr<FIndexBuffer> LODIndicesBuffers[MaxIndicesBufferCount];
-	int32 MaxLODLevel = 0;
+	int32 MaxLODLevel = -1;
 
-	void CreateIndexBuffer(int32 QuadsX, int32 QuadsY, int32 LODLevel);
-	void CreateIndexBuffers(int32 QuadsX, int32 QuadsY);
+	void SetMaxLODLevel(uint32 ComponentSizeQuads);
+	void CreateVertexBuffer(uint32 ComponentSizeQuads);
+	void CreateIndexBuffer(uint32 ComponentSizeQuads, int32 LODLevel);
+	void CreateIndexBuffers(uint32 ComponentSizeQuads);
 
 	inline FIndexBuffer* GetIndexBuffer(uint32 LODLevel) const
 	{
@@ -38,6 +40,9 @@ public:
 	void UpdateRenderState() override;
 	void UpdateMaterialState();
 
+	int32 CalcLODFromView(const FVector& ViewPosition);
+	int32 GetNeighborLODFromOffset(const FVector& ViewPosition, int32 OffsetH, int32 OffsetV);
+
 	virtual void GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View) override;
 
 	const FBox& GetLocalBounds() const
@@ -46,19 +51,18 @@ public:
 	}
 
 private:
-	static FLandscapeSharedBuffers* GetOrCreateSharedBuffers(int32 QuadsX, int32 QuadsY);
+	static FLandscapeSharedBuffers* GetOrCreateSharedBuffers(uint32 ComponentSizeQuads);
 
 	void MakePlane();
 
 private:
-	static TMap<uint64, FLandscapeSharedBuffers> SharedBuffersMap;
+	static TMap<uint32, FLandscapeSharedBuffers> SharedBuffersMap;
 
 	UStaticMesh* LandscapeMesh = nullptr;
-	FLocalVertexFactory VertexFactory;
+	FLandscapeVertexFactory VertexFactory;
 
-	TUniquePtr<FVertexBuffer> VertexBuffer;
-	FBox LocalBounds;
 	FLandscapeSharedBuffers* SharedBuffers = nullptr;
+	FBox LocalBounds;
 	UMaterial* Material = nullptr;
 	FLandscapeMaterialConstants MaterialParams{};
 };

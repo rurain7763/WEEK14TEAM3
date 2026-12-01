@@ -86,9 +86,9 @@ namespace
 			                                         Material->SpecularColor.Y, Material->SpecularColor.Z, std::max(1.0f, Material->Shininess));
 		}
 
-		// 조명과 버텍스 팩토리가 쓰는 슬롯을 피해서 t16부터 머티리얼 배열 순서대로 바인딩한다.
+		// 조명과 버텍스 팩토리(t16 높이맵 포함) 슬롯을 피해서 t17부터 머티리얼 배열 순서대로 바인딩한다.
 		using FLayout = FLandscapeMaterialConstants;
-		constexpr uint32 FirstLandscapeSlot = 16;
+		constexpr uint32 FirstLandscapeSlot = 17;
 		Batch.Textures.Reserve(FLayout::TextureCount);
 		Params.WeightmapValidMask = 0u;
 		Params.AlbedoValidMask = 0u;

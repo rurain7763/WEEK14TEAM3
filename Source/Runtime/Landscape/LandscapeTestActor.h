@@ -10,4 +10,5 @@ class ALandscapeTestActor : public AActor
 
 public:
 	ALandscapeTestActor();
+	void BeginPlay() override;
 };

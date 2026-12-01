@@ -240,6 +240,38 @@ FImageData ImageLoader::LoadDDS(const FString& Path)
 	return Result;
 }
 
+FImageData ImageLoader::LoadHeightMap(const FString& Path)
+{
+	if (!stbi_is_16_bit(Path.c_str()))
+	{
+		OutputDebugStringA("[Texture] stbi_is_16_bit failed");
+		return FImageData();
+	}
+
+	FImageData Result;
+
+	int Width = 0, Height = 0, Channels = 0;
+	stbi_us* Pixels = stbi_load_16(Path.c_str(), &Width, &Height, &Channels, 1);
+	if (!Pixels)
+	{
+		OutputDebugStringA(("[Texture] stbi_load failed: " + Path + " (" + stbi_failure_reason() + ")\n").c_str());
+		return FImageData();
+	}
+
+	const size_t ByteCount = static_cast<size_t>(Width) * Height * sizeof(uint16);
+	Result.Pixels.SetNum(static_cast<int32>(ByteCount));
+	memcpy(Result.Pixels.GetData(), Pixels, ByteCount);
+
+	stbi_image_free(Pixels);
+
+	Result.Width = static_cast<uint32>(Width);
+	Result.Height = static_cast<uint32>(Height);
+	Result.BytesPerPixel = 2;
+	Result.Format = DXGI_FORMAT_R16_UINT;
+
+	return Result;
+}
+
 FImageData ImageLoader::LoadAuto(const FString& Path)
 {
 	const fs::path Ext = fs::path(Path).extension();

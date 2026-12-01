@@ -334,8 +334,14 @@ namespace FMath
 	{
 		return std::trunc(Value);
 	}
+
 	static inline int32 FloorToInt(float Value)
 	{
 		return static_cast<int32>(std::floor(Value));
+	}
+
+	static inline int32 CeilToInt(float Value)
+	{
+		return static_cast<int32>(std::ceil(Value));
 	}
 }

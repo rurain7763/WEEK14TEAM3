@@ -2372,7 +2372,7 @@ namespace
 						if (ImGui::Button("Import PNG...##HeightMap"))
 							*HeightMapImport = ELandscapeHeightMapImport::Png;
 						if (ImGui::IsItemHovered())
-							ImGui::SetTooltip("Converts each PNG pixel to one height sample.");
+							ImGui::SetTooltip("Import a 16-bit PNG whose width and height are (64 * N + 1).");
 						const bool bHasHeightMap = !Landscape->GetHeightMap().IsEmpty();
 						ImGui::BeginDisabled(bHasHeightMap);
 						if (ImGui::Button("Import Test RAW"))
@@ -4524,8 +4524,8 @@ void FDetailsPanel::OnRender()
 				const bool bImported = bImportPng ? Landscape->ImportHeightMapPng(Path) : Landscape->Import(Path);
 				if (bImported)
 				{
-				// ImGui가 현재 프레임의 이전 썸네일을 다 쓴 다음 교체한다.
-				bHeightMapPreviewDirty = true;
+					// ImGui가 현재 프레임의 이전 썸네일을 다 쓴 다음 교체한다.
+					bHeightMapPreviewDirty = true;
 					Landscape->RegisterAllComponents();
 					SelectComponent(Landscape->GetRootComponent());
 				}
@@ -4533,7 +4533,7 @@ void FDetailsPanel::OnRender()
 				{
 					SelectComponent(PreviousSelection);
 					if (bImportPng)
-						MessageBoxW(GetActiveWindow(), L"Could not read the selected PNG.", L"Import Heightmap PNG", MB_OK | MB_ICONERROR);
+						MessageBoxW(GetActiveWindow(), L"Could not import the selected PNG. Use a PNG sized (64 * N + 1) x (64 * M + 1).", L"Import Heightmap PNG", MB_OK | MB_ICONERROR);
 					else
 						KRS_LOG(Warning, "Cannot import landscape test RAW: missing file or unexpected size");
 				}

@@ -73,7 +73,8 @@ public:
 private:
 	static FString MakeVFKey(const FString& BaseKey, EVertexFactoryType VF);
 	void LoadOrCompileShader(const FString& Path);
-	void CompileLocalVertexFactoryVariant(const FString& Path, const FString& BaseKey, const char* ExtraMacro);
+	void CompileVertexFactoryVariant(const FString& Path, const FString& BaseKey, const char* ExtraMacro, EVertexFactoryType VF);
+	void CompileLandscapeVertexFactoryVariants(const FString& Path, const FString& BaseKey, const char* ExtraMacro);
 	void CompileVertexFactoryVariants(const FString& Path, const FString& BaseKey, const char* ExtraMacro);
 	void InitPipelineStates();
 

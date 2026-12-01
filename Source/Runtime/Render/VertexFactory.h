@@ -1,15 +1,15 @@
 #pragma once
 
+#include "Core/Types.h"
+#include "Render/Buffer.h"
+#include "Render/Texture2D.h"
 #include <d3d11.h>
 #include <span>
-#include "Core/Types.h"
-
-class FVertexBuffer;
-class FIndexBuffer;
-class FStructuredBuffer;
 
 inline constexpr uint32 BoneMatrixBufferSlot = 14; // GpuSkinCommon.hlsli의 t14
 inline constexpr uint32 ClothVertexBufferSlot = 15;
+inline constexpr uint32 LandscapeConstantBufferSlot = 4;
+inline constexpr uint32 HeightMapTextureSlot = 16;
 
 enum class EVertexFactoryType : uint8
 {
@@ -18,6 +18,7 @@ enum class EVertexFactoryType : uint8
 	MeshParticle,
 	SpriteParticle,
 	Trail,
+	Landscape,
 	Count
 };
 
@@ -25,6 +26,7 @@ struct FVertexFactoryTypeInfo
 {
 	const char* Name;
 	const char* Define;
+
 	// 비어 있으면 전용 셰이더가 입력을 직접 정의한다
 	std::span<const D3D11_INPUT_ELEMENT_DESC> Elements;
 };
@@ -32,17 +34,17 @@ struct FVertexFactoryTypeInfo
 const FVertexFactoryTypeInfo& GetVertexFactoryTypeInfo(EVertexFactoryType Type);
 
 // 정점 스트림의 레이아웃과 바인딩을 맡는다. 패스는 정점 타입을 몰라도 된다
-class FVertexFactory
+struct FVertexFactory
 {
-public:
 	virtual ~FVertexFactory() = default;
-	virtual EVertexFactoryType GetType() const = 0;
+
 	virtual void Bind() const;
+
+	virtual EVertexFactoryType GetType() const = 0;
 
 	FIndexBuffer* GetIndexBuffer() const { return IndexBuffer; }
 	bool IsValid() const { return VertexBuffer && IndexBuffer; }
 
-protected:
 	FVertexBuffer* VertexBuffer = nullptr;
 	FIndexBuffer* IndexBuffer = nullptr;
 };
@@ -67,7 +69,9 @@ public:
 		IndexBuffer = IB;
 		BoneBuffer = Bones;
 	}
+
 	EVertexFactoryType GetType() const override { return EVertexFactoryType::GpuSkin; }
+
 	void Bind() const override;
 	void SetClothBuffer(const FStructuredBuffer* Buffer) { ClothBuffer = Buffer; }
 
@@ -112,5 +116,42 @@ public:
 		VertexBuffer = VB;
 		IndexBuffer = IB;
 	}
+
 	EVertexFactoryType GetType() const override { return EVertexFactoryType::Trail; }
+};
+
+struct FLandscapeConstants
+{
+	int32 LOD;
+	int32 LeftNeighborLOD;
+	int32 RightNeighborLOD;
+	float QuadSize;
+
+	int32 ComponentSizeQuads;
+	float HeightMapScale;
+	int32 SectionBaseX;
+	int32 SectionBaseY;
+
+	int32 HeightMapWidth;
+	int32 HeightMapHeight;
+	int32 UpNeighborLOD;
+	int32 BotNeighborLOD;
+};
+
+struct FLandscapeVertexFactory : public FVertexFactory
+{
+public:
+	FLandscapeConstants LandscapeConstants;
+	FTexture2D* HeightMapTexture = nullptr;
+
+	FLandscapeVertexFactory();
+	~FLandscapeVertexFactory() override;
+
+	void Bind() const override;
+
+	EVertexFactoryType GetType() const override { return EVertexFactoryType::Landscape; }
+
+private:
+	inline static TUniquePtr<FConstantBuffer> ConstantBuffer;
+	inline static int32 ConstantBufferRefCount = 0;
 };

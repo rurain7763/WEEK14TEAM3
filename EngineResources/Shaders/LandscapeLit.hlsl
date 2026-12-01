@@ -25,9 +25,9 @@ cbuffer LandscapeMaterialParams : register(b2)
     uint4 LandscapeFlags;          // x: 유효 weightmap, y: 유효 Albedo, z: 노멀 Y 반전, w: 디버그 레이어 + 1
 };
 
-Texture2D Weightmaps[LANDSCAPE_WEIGHTMAP_COUNT] : register(t16);
-Texture2D LayerAlbedos[LANDSCAPE_LAYER_COUNT] : register(t18);
-Texture2D LayerNormals[LANDSCAPE_LAYER_COUNT] : register(t26);
+Texture2D Weightmaps[LANDSCAPE_WEIGHTMAP_COUNT] : register(t17);
+Texture2D LayerAlbedos[LANDSCAPE_LAYER_COUNT] : register(t19);
+Texture2D LayerNormals[LANDSCAPE_LAYER_COUNT] : register(t27);
 
 SamplerState LayerSampler : register(s0); // LinearWrap: 월드 타일링 재질용
 SamplerState SplatSampler : register(s1); // LinearClamp: 전체 지형 SplatMap용

@@ -6,6 +6,11 @@
 #include "Asset/AssetUtils.h"
 #include "Collision/Ray.h"
 #include "Core/Misc/Paths.h"
+#include "Core/Misc/ScopeExit.h"
+#include "Engine/World.h"
+#include "Physics/PhysScene.h"
+#include "Physics/PhysicsFilter.h"
+#include "Physics/PhysicsMath.h"
 #include "Render/ImageLoader.h"
 #include "Render/Material.h"
 #include "Render/RenderCommand.h"
@@ -59,7 +64,7 @@ namespace
 
 	// 해상도가 다른 맵을 같은 UV 위치의 픽셀끼리 함께 편집할 수 있게 맞춘다.
 	TArray<uint8> ResampleWeightmapPixels(const TArray<uint8>& Source, int32 SourceWidth, int32 SourceHeight,
-	                                     int32 Width, int32 Height)
+	                                      int32 Width, int32 Height)
 	{
 		TArray<uint8> Result;
 		Result.SetNum(Width * Height * WeightmapPixelSize);
@@ -162,8 +167,6 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 	FArchive& Ar = Record.GetUnderlyingArchive();
 	if (Ar.IsLoading())
 	{
-		// 스케일 값을 저장하지 않은 이전 씬에는 당시 기본값을 사용한다.
-		SampleSpacing = MetersToWorld / QuadsPerChunk;
 		HeightMapScale = 0.01f;
 	}
 
@@ -223,9 +226,21 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 		}
 
 		SerializePaintedWeightmaps(Settings);
-		if (Ar.IsLoading())
-			SyncLandscapeMaterial();
 	}
+
+	if (Ar.IsLoading())
+	{
+		HeightMapTexture.reset();
+		RegisterAllLandscapes();
+		SyncLandscapeMaterial();
+	}
+}
+
+void ALandscapeActor::PostDuplicate(bool bDuplicateForPIE)
+{
+	Super::PostDuplicate(bDuplicateForPIE);
+	RegisterAllLandscapes();
+	SyncLandscapeMaterial();
 }
 
 // 테스트 RAW에서 고정 크기의 16비트 높이 샘플을 읽는다.
@@ -247,36 +262,44 @@ bool ALandscapeActor::Import(const std::filesystem::path& InHeightMapPath)
 	return true;
 }
 
-// PNG의 원본 크기와 높이 샘플을 지형에 적용한다.
+// 청크 격자 배수 크기의 16비트 PNG 높이 샘플을 지형에 적용한다.
 bool ALandscapeActor::ImportHeightMapPng(const std::filesystem::path& InHeightMapPath)
 {
 	int32 Width = 0, Height = 0;
 	TArray<uint16> Samples = ImageLoader::LoadGrayscale16Png(InHeightMapPath, Width, Height);
-	if (Samples.IsEmpty())
+	if (Samples.IsEmpty() || Width <= 1 || Height <= 1 ||
+	    (Width - 1) % ComponentSizeQuads != 0 || (Height - 1) % ComponentSizeQuads != 0)
 		return false;
 
 	ApplyHeightMap(std::move(Samples), Width, Height);
 	return true;
 }
 
-// 검증된 높이 샘플을 저장하고 기존 지형 청크를 교체한다.
+// 검증된 높이 샘플을 저장하고 기존 지형 렌더·충돌 컴포넌트를 교체한다.
 void ALandscapeActor::ApplyHeightMap(TArray<uint16>&& Samples, int32 Width, int32 Height)
 {
 	// DestroyComponent가 원본 컴포넌트 배열을 바꾸므로 복사본을 순회한다.
 	const auto PreviousComponents = GetComponents();
 	for (UActorComponent* Component : PreviousComponents)
 	{
-		if (Cast<ULandscapeComponent>(Component))
+		if (Component->IsA<ULandscapeComponent>() || Component->IsA<ULandscapeHeightfieldCollisionComponent>())
+		{
 			DestroyComponent(Component);
+		}
 	}
+
+	ColumnComponentCount = (Width - 1) / ComponentSizeQuads;
+	RowComponentCount = (Height - 1) / ComponentSizeQuads;
 
 	HeightMap = std::move(Samples);
 	HeightMapWidth = Width;
 	HeightMapHeight = Height;
+	HeightMapTexture.reset();
 
 	LoadDefaultLayerTexturesIfAvailable();
 	SyncLandscapeMaterial();
 	Build();
+	RegisterAllLandscapes();
 }
 
 // 지정한 SplatMap을 교체하고 머티리얼과 프록시를 동기화한다.
@@ -465,7 +488,7 @@ bool ALandscapeActor::PreparePaintedWeightmaps()
 
 // 두 브러시 위치 사이를 칠하고 달라진 픽셀만 GPU에 보낸다.
 void ALandscapeActor::PaintLayer(int32 LayerIndex, const FVector2& StartUV, const FVector2& EndUV,
-                                  const FVector2& WorldSize, float Radius, float WeightDelta)
+                                 const FVector2& WorldSize, float Radius, float WeightDelta)
 {
 	if (!CanPaintLayer(LayerIndex) || WorldSize.X <= 0.f || WorldSize.Y <= 0.f || Radius <= 0.f || WeightDelta == 0.f ||
 	    !PreparePaintedWeightmaps())
@@ -549,8 +572,8 @@ void ALandscapeActor::PaintLayer(int32 LayerIndex, const FVector2& StartUV, cons
 		const FPaintedWeightmap& Painted = PaintedWeightmaps[MapIndex];
 		const uint8* FirstPixel = Painted.Pixels.GetData() + DirtyMinY * RowPitch + DirtyMinX * WeightmapPixelSize;
 		RenderCommand::UpdateTexture2DRegion(*Painted.Texture->GetResource(), DirtyMinX, DirtyMinY,
-		                                      DirtyMaxX - DirtyMinX + 1, DirtyMaxY - DirtyMinY + 1,
-		                                      FirstPixel, RowPitch, true);
+		                                     DirtyMaxX - DirtyMinX + 1, DirtyMaxY - DirtyMinY + 1,
+		                                     FirstPixel, RowPitch, true);
 	}
 }
 
@@ -567,9 +590,7 @@ void ALandscapeActor::SetLayerName(int32 LayerIndex, FString InName)
 void ALandscapeActor::SetLayerAlbedo(int32 LayerIndex, UTexture2D* InAlbedo)
 {
 	if (LayerIndex < 0 || LayerIndex >= MaxLayerCount)
-	{
 		return;
-	}
 
 	Layers[LayerIndex].AlbedoTexture = InAlbedo;
 	SyncLandscapeMaterial();
@@ -579,9 +600,8 @@ void ALandscapeActor::SetLayerAlbedo(int32 LayerIndex, UTexture2D* InAlbedo)
 void ALandscapeActor::SetLayerNormal(int32 LayerIndex, UTexture2D* InNormal)
 {
 	if (LayerIndex < 0 || LayerIndex >= MaxLayerCount)
-	{
 		return;
-	}
+
 	Layers[LayerIndex].NormalTexture = InNormal;
 	SyncLandscapeMaterial();
 }
@@ -590,9 +610,7 @@ void ALandscapeActor::SetLayerNormal(int32 LayerIndex, UTexture2D* InNormal)
 void ALandscapeActor::SetLayerTileScale(int32 LayerIndex, float InTileScale)
 {
 	if (LayerIndex < 0 || LayerIndex >= MaxLayerCount)
-	{
 		return;
-	}
 
 	Layers[LayerIndex].TileScale = InTileScale;
 	SyncLandscapeMaterial();
@@ -639,7 +657,7 @@ FLandscapeMaterialConstants ALandscapeActor::BuildMaterialConstants() const
 	for (int32 LayerIndex = 0; LayerIndex < MaxLayerCount; ++LayerIndex)
 	{
 		Constants.LayerTileScales[LayerIndex / ChannelsPerWeightmap][LayerIndex % ChannelsPerWeightmap] =
-			Layers[LayerIndex].TileScale;
+		    Layers[LayerIndex].TileScale;
 	}
 	return Constants;
 }
@@ -716,24 +734,334 @@ void ALandscapeActor::LoadDefaultLayerTexturesIfAvailable()
 	}
 }
 
+bool ALandscapeActor::TryGetSurfaceAtLocation(const FVector& WorldLocation, FLandscapeSurface& OutSurface) const
+{
+	FVector ActorLocation = GetActorLocation();
+	FVector2 Size = GetLandscapeSize();
+
+	FVector2 Min = FVector2(ActorLocation.X - Size.X * 0.5f, ActorLocation.Y - Size.Y * 0.5f);
+	FVector2 Max = FVector2(ActorLocation.X + Size.X * 0.5f, ActorLocation.Y + Size.Y * 0.5f);
+	if (WorldLocation.X < Min.X || WorldLocation.X > Max.X || WorldLocation.Y < Min.Y || WorldLocation.Y > Max.Y)
+	{
+		return false;
+	}
+
+	const float QuadSizePerComponent = LandscapeDefaultQuadSize / ComponentSizeQuads;
+
+	int32 BaseSampleRow = (ComponentSizeQuads * RowComponentCount) / 2;
+	int32 BaseSampleColumn = -(ComponentSizeQuads * ColumnComponentCount) / 2;
+
+	FVector LocalLocation = FVector(WorldLocation.X - ActorLocation.X, WorldLocation.Y - ActorLocation.Y, 0.f) / QuadSizePerComponent;
+
+	FVector LTLocation = FVector(FMath::Clamp(FMath::CeilToInt(LocalLocation.X), -BaseSampleRow + 1, BaseSampleRow), FMath::Clamp(FMath::FloorToInt(LocalLocation.Y), BaseSampleColumn, -BaseSampleColumn - 1), 0.f);
+	FVector RTLocation = FVector(LTLocation.X, LTLocation.Y + 1, 0.f);
+	FVector LBLocation = FVector(LTLocation.X - 1, LTLocation.Y, 0.f);
+	FVector RBLocation = FVector(LTLocation.X - 1, LBLocation.Y + 1, 0.f);
+
+	FTriangle TriangleA = FTriangle(LTLocation, RTLocation, RBLocation);
+	FTriangle TriangleB = FTriangle(LTLocation, RBLocation, LBLocation);
+
+	FTriangle* SurfaceTriangle = nullptr;
+	if (TriangleA.IsInside(LocalLocation))
+	{
+		SurfaceTriangle = &TriangleA;
+	}
+	else if (TriangleB.IsInside(LocalLocation))
+	{
+		SurfaceTriangle = &TriangleB;
+	}
+	else
+	{
+		return false;
+	}
+
+	float U, V, W;
+	SurfaceTriangle->GetBarycentricCoordinates(LocalLocation, U, V, W);
+
+	int32 SampleHeightMapColumn0 = SurfaceTriangle->Vertex0.Y - BaseSampleColumn;
+	int32 SampleHeightMapRow0 = BaseSampleRow - SurfaceTriangle->Vertex0.X;
+	float Height0 = GetScaledHeight(SampleHeightMapRow0 * HeightMapWidth + SampleHeightMapColumn0);
+
+	int32 SampleHeightMapColumn1 = SurfaceTriangle->Vertex1.Y - BaseSampleColumn;
+	int32 SampleHeightMapRow1 = BaseSampleRow - SurfaceTriangle->Vertex1.X;
+	float Height1 = GetScaledHeight(SampleHeightMapRow1 * HeightMapWidth + SampleHeightMapColumn1);
+
+	int32 SampleHeightMapColumn2 = SurfaceTriangle->Vertex2.Y - BaseSampleColumn;
+	int32 SampleHeightMapRow2 = BaseSampleRow - SurfaceTriangle->Vertex2.X;
+	float Height2 = GetScaledHeight(SampleHeightMapRow2 * HeightMapWidth + SampleHeightMapColumn2);
+
+	float Height = W * Height0 + U * Height1 + V * Height2;
+
+	OutSurface.Location = FVector(WorldLocation.X, WorldLocation.Y, ActorLocation.Z + Height);
+
+	SurfaceTriangle->Vertex0 = FVector(SurfaceTriangle->Vertex0.X * QuadSizePerComponent, SurfaceTriangle->Vertex0.Y * QuadSizePerComponent, Height0);
+	SurfaceTriangle->Vertex1 = FVector(SurfaceTriangle->Vertex1.X * QuadSizePerComponent, SurfaceTriangle->Vertex1.Y * QuadSizePerComponent, Height1);
+	SurfaceTriangle->Vertex2 = FVector(SurfaceTriangle->Vertex2.X * QuadSizePerComponent, SurfaceTriangle->Vertex2.Y * QuadSizePerComponent, Height2);
+
+	OutSurface.Normal = SurfaceTriangle->GetNormal();
+
+	return true;
+}
+
+float ALandscapeActor::GetScaledHeightAtLocation(const FVector& WorldLocation) const
+{
+	if (!HasHeightMap())
+	{
+		return 0.0f;
+	}
+
+	FVector ActorLocation = GetActorLocation();
+	FVector2 Size = GetLandscapeSize();
+
+	float LocalX = WorldLocation.X - (ActorLocation.X - Size.X * 0.5f);
+	float LocalY = WorldLocation.Y - (ActorLocation.Y - Size.Y * 0.5f);
+	int32 SampleX = FMath::Clamp(static_cast<int32>(LocalX / LandscapeDefaultQuadSize), 0, HeightMapWidth - 1);
+	int32 SampleY = FMath::Clamp(static_cast<int32>(LocalY / LandscapeDefaultQuadSize), 0, HeightMapHeight - 1);
+	int32 SampleIndex = SampleY * HeightMapWidth + SampleX;
+
+	return GetHeight(SampleIndex) * HeightMapScale;
+}
+
 void ALandscapeActor::Build()
 {
-	const int32 QuadsX = FMath::Max(1, HeightMapWidth - 1);
-	const int32 QuadsY = FMath::Max(1, HeightMapHeight - 1);
-	for (int32 BaseY = 0; BaseY < QuadsY; BaseY += QuadsPerChunk)
-	{
-		for (int32 BaseX = 0; BaseX < QuadsX; BaseX += QuadsPerChunk)
-		{
-			ULandscapeComponent* Chunk = CreateDefaultSubobject<ULandscapeComponent>(std::format("Chunk_{}_{}", BaseY / QuadsPerChunk, BaseX / QuadsPerChunk));
-			Chunk->SetSectionBase(BaseX, BaseY);
-			Chunk->SetComponentSizeQuads(QuadsPerChunk);
+	FVector2 LTPivot = FVector2(LandscapeDefaultQuadSize * (RowComponentCount - 1) * 0.5f, -LandscapeDefaultQuadSize * (ColumnComponentCount - 1) * 0.5f);
+	int32 CurrentSectionBaseX = 0, CurrentSectionBaseY = 0;
 
-			// 끝 청크가 작아도 정점 간격을 유지하며 전체 지형을 액터 원점에 맞춘다.
-			const float CenterX = BaseX + FMath::Min(QuadsPerChunk, QuadsX - BaseX) * 0.5f;
-			const float CenterY = BaseY + FMath::Min(QuadsPerChunk, QuadsY - BaseY) * 0.5f;
+	for (int32 i = 0; i < RowComponentCount; i++)
+	{
+		for (int32 j = 0; j < ColumnComponentCount; j++)
+		{
+			ULandscapeComponent* Chunk = CreateDefaultSubobject<ULandscapeComponent>(std::format("Chunk_{}_{}", i, j));
+			Chunk->SetSectionBase(CurrentSectionBaseX, CurrentSectionBaseY);
+			Chunk->SetComponentSizeQuads(ComponentSizeQuads);
+
+			ULandscapeHeightfieldCollisionComponent* Collision = CreateDefaultSubobject<ULandscapeHeightfieldCollisionComponent>(std::format("Collision_{}_{}", i, j));
+			Collision->SetSectionBase(CurrentSectionBaseX, CurrentSectionBaseY);
+			Collision->SetCollisionSizeQuads(ComponentSizeQuads);
+			Collision->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+
+			FVector2 Pivot = LTPivot + FVector2(-LandscapeDefaultQuadSize * i, LandscapeDefaultQuadSize * j);
 			Chunk->SetupAttachment(GetRootComponent(), EAttachmentRule::KeepRelative);
-			Chunk->SetRelativeLocation(FVector((QuadsY * 0.5f - CenterY) * SampleSpacing,
-			                                  (CenterX - QuadsX * 0.5f) * SampleSpacing, 0.f));
+			Chunk->SetRelativeLocation(FVector(Pivot.X, Pivot.Y, 0.f));
+			Collision->SetupAttachment(GetRootComponent(), EAttachmentRule::KeepRelative);
+			Collision->SetRelativeLocation(FVector(Pivot.X, Pivot.Y, 0.f));
+
+			CurrentSectionBaseX += ComponentSizeQuads;
+		}
+
+		CurrentSectionBaseX = 0;
+		CurrentSectionBaseY += ComponentSizeQuads;
+	}
+}
+
+void ALandscapeActor::RegisterAllLandscapes()
+{
+	LandscapeComponents.Reset();
+	for (UActorComponent* Component : GetComponents())
+	{
+		if (ULandscapeComponent* Landscape = Cast<ULandscapeComponent>(Component))
+		{
+			int32 IndexX = Landscape->GetSectionBaseX() / Landscape->GetComponentSizeQuads();
+			int32 IndexY = Landscape->GetSectionBaseY() / Landscape->GetComponentSizeQuads();
+			int32 Index1D = IndexY * ColumnComponentCount + IndexX;
+
+			if (LandscapeComponents.Num() <= Index1D)
+			{
+				LandscapeComponents.SetNum(Index1D + 1);
+			}
+
+			LandscapeComponents[Index1D] = Landscape;
 		}
 	}
+}
+
+void ALandscapeActor::EnsureHeightMapTexture()
+{
+	if (HeightMapTexture || !HasHeightMap())
+	{
+		return;
+	}
+
+	FTextureDesc TexDesc;
+	TexDesc.Width = HeightMapWidth;
+	TexDesc.Height = HeightMapHeight;
+	TexDesc.Format = ETextureFormat::R16_UInt;
+	TexDesc.Usage = ETextureUsage::Immutable;
+	TexDesc.BindFlags = ETextureBindFlags::ShaderResource;
+
+	HeightMapTexture = RenderCommand::CreateTexture2D(TexDesc, HeightMap.GetData());
+}
+
+void ULandscapeHeightfieldCollisionComponent::SetSectionBase(int32 X, int32 Y)
+{
+	if (SectionBaseX == X && SectionBaseY == Y)
+	{
+		return;
+	}
+
+	SectionBaseX = X;
+	SectionBaseY = Y;
+}
+
+bool ULandscapeHeightfieldCollisionComponent::ShouldCreatePhysicsState() const
+{
+	const UWorld* World = GetWorld();
+	if (GetCollisionEnabled() == ECollisionEnabled::NoCollision || !World || !World->IsPhysicsActive())
+	{
+		return false;
+	}
+
+	AActor* Owner = GetOwner();
+	if (!Owner || !Owner->IsA<ALandscapeActor>())
+	{
+		return false;
+	}
+
+	return true;
+}
+
+bool ULandscapeHeightfieldCollisionComponent::OnCreatePhysicsState()
+{
+	SetSimulatePhysics(false);
+	SetMobility(EComponentMobility::Static);
+	SetCollisionResponseToChannel(ECollisionChannel::ECC_Visibility, ECollisionResponse::ECR_Block);
+
+	ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
+
+	FPhysScene* Scene = GetWorld()->GetPhysicsScene();
+
+	int32 VertexCount = CollisionSizeQuads + 1;
+
+	FLandscapePhysicsSetup Setup;
+	Setup.FilterData = PhysicsFilter::MakeFilterData(GetBodyInstance());
+	Setup.Samples.SetNum(VertexCount * VertexCount);
+	for (int32 RowIndex = 0; RowIndex < VertexCount; RowIndex++)
+	{
+		for (int32 ColumnIndex = 0; ColumnIndex < VertexCount; ColumnIndex++)
+		{
+			int32 SampleIndex = RowIndex * VertexCount + ColumnIndex;
+			int32 HeightMapIndex = (SectionBaseY + RowIndex) * Landscape->GetHeightMapWidth() + (SectionBaseX + ColumnIndex);
+
+			auto& Sample = Setup.Samples[SampleIndex];
+			Sample.height = Landscape->GetHeight(HeightMapIndex);
+			Sample.materialIndex0 = 0;
+			Sample.materialIndex1 = 0;
+			Sample.setTessFlag(); // 삼각형 분할 플래그를 설정 (우리 엔진에서는 좌상단에서 우하단 대각선으로 그어서 Quad를 만듬)
+		}
+	}
+
+	Setup.RowCount = VertexCount;
+	Setup.ColumnCount = VertexCount;
+	Setup.HeightScale = Landscape->GetHeightMapScale();
+	Setup.RowSampleScale = LandscapeDefaultQuadSize / CollisionSizeQuads;
+	Setup.ColumnSampleScale = LandscapeDefaultQuadSize / CollisionSizeQuads;
+	Setup.GeometryPosition = GetWorldLocation();
+
+	FLandscapePhysicsInstance PhysicsInstance;
+
+	bool bSuccess = PhysicsInstance.Init(Setup, *Scene) && BodyInstance.InitBodyFromExisting(PhysicsInstance.Actor, this, *Scene);
+	if (!bSuccess)
+	{
+		PhysicsInstance.Term();
+	}
+
+	return bSuccess;
+}
+
+void ULandscapeHeightfieldCollisionComponent::OnDestroyPhysicsState()
+{
+	BodyInstance.TermBody();
+}
+
+void ULandscapeHeightfieldCollisionComponent::SetCollisionSizeQuads(int32 InComponentSizeQuads)
+{
+	if (CollisionSizeQuads == InComponentSizeQuads)
+	{
+		return;
+	}
+
+	CollisionSizeQuads = InComponentSizeQuads;
+}
+
+bool FLandscapePhysicsInstance::Init(const FLandscapePhysicsSetup& Setup, FPhysScene& Scene)
+{
+	using namespace physx;
+
+	PxPhysics* CorePhysics = Scene.GetPhysics();
+
+	PxCookingParams Parameters(CorePhysics->getTolerancesScale());
+	PxCooking* Cooking = PxCreateCooking(PX_PHYSICS_VERSION, CorePhysics->getFoundation(), Parameters);
+	if (!Cooking)
+	{
+		return false;
+	}
+
+	ON_SCOPE_EXIT
+	{
+		Cooking->release();
+	};
+
+	PxHeightFieldDesc Desc;
+	Desc.nbRows = Setup.RowCount;
+	Desc.nbColumns = Setup.ColumnCount;
+	Desc.samples.data = Setup.Samples.GetData();
+	Desc.samples.stride = sizeof(physx::PxHeightFieldSample);
+
+	PxHeightField* Field = Cooking->createHeightField(Desc, CorePhysics->getPhysicsInsertionCallback());
+	if (!Field)
+	{
+		return false;
+	}
+
+	ON_SCOPE_EXIT
+	{
+		Field->release();
+	};
+
+	PxMaterial* DefaultMaterial = Scene.AcquireMaterial(nullptr);
+
+	const PxHeightFieldGeometry Geometry(Field, PxMeshGeometryFlags(), Setup.HeightScale, Setup.RowSampleScale, Setup.ColumnSampleScale);
+
+	const PxQuat Rotation = PxQuat(PxPi, PxVec3(0.f, 0.f, 1.f)) * PxQuat(PxHalfPi, PxVec3(1.f, 0.f, 0.f));
+	Actor = CorePhysics->createRigidStatic(PxTransform(PhysicsMath::ToPx(Setup.GeometryPosition + FVector(LandscapeDefaultQuadSize * 0.5f, -LandscapeDefaultQuadSize * 0.5f, 0.f)), Rotation));
+	if (!Actor)
+	{
+		return false;
+	}
+
+	PxShape* Shape = CorePhysics->createShape(Geometry, *DefaultMaterial);
+	if (!Shape)
+	{
+		return false;
+	}
+
+	ON_SCOPE_EXIT
+	{
+		Shape->release();
+	};
+
+	Shape->setSimulationFilterData(Setup.FilterData);
+
+	if (!Actor->attachShape(*Shape))
+	{
+		return false;
+	}
+
+	return true;
+}
+
+void FLandscapePhysicsInstance::Term()
+{
+	if (!Actor)
+	{
+		return;
+	}
+
+	if (Actor->getScene())
+	{
+		Actor->getScene()->removeActor(*Actor);
+	}
+
+	Actor->release();
+	Actor = nullptr;
 }
