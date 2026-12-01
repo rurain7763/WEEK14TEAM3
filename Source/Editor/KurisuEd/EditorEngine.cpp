@@ -9,6 +9,8 @@
 #include "Launch/LaunchEngineLoop.h"
 #include "Core/StatOverlay.h"
 #include "Input/InputSystem.h"
+#include "Landscape/Landscape.h"
+#include "Landscape/LandscapeComponent.h"
 
 #include "Render/GeometryGenerator.h"
 
@@ -959,14 +961,15 @@ void UEditorEngine::Tick(const float DeltaTime)
 		}
 		// 좌클릭은 바로 캡처하지 않는다. 클릭(선택)과 구분하려고 조금 끌었을 때만 카메라 조작으로 바꾼다.
 		// 기즈모 축 위에서 누른 경우는 기즈모 드래그이므로 제외한다.
-		if (bCanStartNav && bHasCursor && FInputSystem::IsMousePressed(EMouseButton::Left) &&
+		const bool bLandscapePaintMode = IsLandscapePaintMode();
+		if (!bLandscapePaintMode && bCanStartNav && bHasCursor && FInputSystem::IsMousePressed(EMouseButton::Left) &&
 		    Gizmo && Gizmo->GetHoveredAxis() < 0 && !Gizmo->IsUsing() && !ImGui::GetIO().KeyAlt && !ImGui::GetIO().KeyCtrl)
 		{
 			LeftPressViewIndex = HoveredViewIndex;
 			LeftPressX = CursorNow.x;
 			LeftPressY = CursorNow.y;
 		}
-		if (!FInputSystem::IsMouseDown(EMouseButton::Left) || (Gizmo && Gizmo->IsUsing()))
+		if (bLandscapePaintMode || !FInputSystem::IsMouseDown(EMouseButton::Left) || (Gizmo && Gizmo->IsUsing()))
 			LeftPressViewIndex = -1;
 		if (LeftPressViewIndex != -1 && NavCaptureViewIndex == -1 && bHasCursor)
 		{
@@ -1425,8 +1428,82 @@ FWorldContext* UEditorEngine::GetPIEWorldContext(int32 WorldPIEInstance)
 	return nullptr;
 }
 
+// 에디터 월드에서 Landscape 브러시가 활성 상태인지 확인한다.
+bool UEditorEngine::IsLandscapePaintMode() const
+{
+	return !IsPlaying() && DetailsPanel && DetailsPanel->GetLandscapePaintTarget();
+}
+
+// Paint 모드의 왼쪽 드래그를 지형에 전달하고 일반 선택 입력에서 제외한다.
+bool UEditorEngine::UpdateLandscapePaint()
+{
+	const bool bPaintMode = IsLandscapePaintMode();
+	const ImGuiIO& IO = ImGui::GetIO();
+	const bool bLeftDown = IO.MouseDown[ImGuiMouseButton_Left];
+	if (!bPaintMode || !bLeftDown || NavCaptureViewIndex != INDEX_NONE ||
+	    ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseDown(ImGuiMouseButton_Middle))
+	{
+		LandscapePaintViewIndex = INDEX_NONE;
+		PreviousLandscapePaintUV.Reset();
+		return bPaintMode;
+	}
+	const TOptional<FVector2> PreviousUV = std::exchange(PreviousLandscapePaintUV, {});
+	if (!ViewportsPanel || !ViewportsPanel->WasRenderedThisFrame() ||
+	    ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+	{
+		LandscapePaintViewIndex = INDEX_NONE;
+		return true;
+	}
+
+	const bool bClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+	const int32 ViewIndex = bClicked && ViewportsPanel->IsHovered()
+	                           ? ViewportsPanel->GetActiveViewIndex()
+	                           : LandscapePaintViewIndex;
+	FEditorViewportClient* ViewClient = ViewportsPanel->GetViewportClient(ViewIndex);
+	if (!ViewClient || !ViewClient->IsActive() || !ViewClient->GetWorld())
+		return true;
+
+	const FRect& Rect = ViewClient->GetRect();
+	const FVector2 Mouse = ViewportsPanel->GetLocalMousePosition() - FVector2(Rect.X, Rect.Y);
+	const FLandscapePaintSettings& Paint = DetailsPanel->GetLandscapePaintSettings();
+	ALandscapeActor* Landscape = DetailsPanel->GetLandscapePaintTarget();
+	if (Mouse.X < 0.f || Mouse.Y < 0.f || Mouse.X >= Rect.Width || Mouse.Y >= Rect.Height ||
+	    !Landscape->CanPaintLayer(Paint.LayerIndex))
+		return true;
+	if (bClicked)
+	{
+		LandscapePaintViewIndex = ViewIndex;
+		ViewportsPanel->CaptureLeftMouseUntilRelease();
+	}
+
+	FHitResult Hit;
+	const FRay Ray = ViewClient->DeprojectScreenToWorld(Mouse);
+	if (!ViewClient->GetWorld()->LineTraceSingle(Ray, Hit))
+		return true;
+	auto* Chunk = Cast<ULandscapeComponent>(Hit.HitComponent);
+	FVector2 UV;
+	FVector2 WorldSize;
+	if (!Chunk || Chunk->GetOwner() != Landscape || !Chunk->GetSplatCoordinates(Hit.ImpactPoint, UV, WorldSize))
+		return true;
+
+	const float Duration = bClicked ? 1.f / 30.f : FMath::Min(IO.DeltaTime, 1.f / 30.f);
+	const float WeightDelta = (IO.KeyShift ? -1.f : 1.f) * Paint.Strength * 6.f * Duration;
+	Landscape->PaintLayer(Paint.LayerIndex, !bClicked && PreviousUV ? *PreviousUV : UV, UV,
+	                      WorldSize, Paint.RadiusMeters * MetersToWorld, WeightDelta);
+	PreviousLandscapePaintUV.Emplace(UV);
+	return true;
+}
+
 void UEditorEngine::UpdateGizmoAndPicking()
 {
+	if (UpdateLandscapePaint())
+	{
+		if (Gizmo)
+			Gizmo->EndDrag();
+		FinishGizmoDragUndo();
+		return;
+	}
+
 	const int32 ViewIndex = ViewportsPanel ? ViewportsPanel->GetActiveViewIndex() : -1;
 	if (ViewIndex < 0 || ViewIndex >= 4 || !ViewportsPanel)
 	{

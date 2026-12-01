@@ -3,6 +3,7 @@
 #include "Engine/Engine.h"
 #include "Core/Window.h"
 #include "Core/Types.h"
+#include "Core/Misc/Optional.h"
 
 #include "Render/Renderer.h"
 #include "Render/SceneRenderer.h"
@@ -123,6 +124,7 @@ public:
 	FGizmo* GetGizmo() const { return Gizmo.get(); }
 	// 지금 선택된 메시의 외곽선
 	FOutline* GetOutline() const { return Outline.get(); }
+	bool IsLandscapePaintMode() const;
 	// 레벨 에디터가 소유한 하단 드로어 패널
 	FContentDrawerPanel* GetContentDrawerPanel() const { return ContentDrawerPanel; }
 	FOutputLogPanel* GetOutputLogPanel() const { return OutputLogPanel; }
@@ -320,4 +322,7 @@ private:
 	int32 LeftPressViewIndex = -1; // 좌클릭이 눌린 뷰. 드래그가 문턱을 넘으면 캡처로 바뀐다.
 	int32 LeftPressX = 0;
 	int32 LeftPressY = 0;
+	bool UpdateLandscapePaint();
+	int32 LandscapePaintViewIndex = INDEX_NONE;
+	TOptional<FVector2> PreviousLandscapePaintUV;
 };

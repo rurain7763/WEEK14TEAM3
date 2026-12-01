@@ -44,6 +44,8 @@ public:
 	static TUniquePtr<FTexture2D> CreateTexture2D(const FTextureDesc& Desc, const void* InitialData = nullptr);
 	// 포맷은 Desc.Format 대신 Image의 포맷을 쓴다.
 	static TUniquePtr<FTexture2D> CreateTexture2D(const FTextureDesc& Desc, const FImageData& Image);
+	static void UpdateTexture2DRegion(FTexture2D& Texture, uint32 X, uint32 Y, uint32 Width, uint32 Height,
+	                                  const void* Data, uint32 RowPitch, bool bGenerateMips);
 	static TUniquePtr<FTexture2DArray> CreateTexture2DArray(const FTextureDesc& Desc, const void* InitialData = nullptr);
 	// ArraySize는 면 개수(6)로 고정된다.
 

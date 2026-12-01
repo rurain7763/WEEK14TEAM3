@@ -7,6 +7,7 @@
 
 class UMaterial;
 class UTexture2D;
+struct FImageData;
 
 struct FLandscapeLayer
 {
@@ -28,6 +29,7 @@ public:
 	static constexpr int32 QuadsPerChunk = 64;
 
 	ALandscapeActor();
+	~ALandscapeActor() override;
 
 	void Serialize(FStructuredArchive::FRecord Record) override;
 
@@ -35,6 +37,11 @@ public:
 	bool ImportHeightMapPng(const std::filesystem::path& InHeightMapPath);
 
 	void SetSplatMap(int32 MapIndex, UTexture2D* InSplatMap);
+	UTexture2D* GetRenderedSplatMap(int32 MapIndex) const;
+	FImageData ReadSplatMapImage(int32 MapIndex) const;
+	bool CanPaintLayer(int32 LayerIndex) const;
+	void PaintLayer(int32 LayerIndex, const FVector2& StartUV, const FVector2& EndUV,
+	                const FVector2& WorldSize, float Radius, float WeightDelta);
 	void SetLayerName(int32 LayerIndex, FString InName);
 	void SetLayerAlbedo(int32 LayerIndex, UTexture2D* InAlbedo);
 	void SetLayerNormal(int32 LayerIndex, UTexture2D* InNormal);
@@ -94,7 +101,19 @@ public:
 	}
 
 private:
+	struct FPaintedWeightmap
+	{
+		int32 Width = 0;
+		int32 Height = 0;
+		TArray<uint8> Pixels;
+		TUniquePtr<UTexture2D> Texture;
+	};
+
 	void ApplyHeightMap(TArray<uint16>&& Samples, int32 Width, int32 Height);
+	void SerializePaintedWeightmaps(FStructuredArchive::FRecord Record);
+	bool LoadPaintedWeightmapPixels(int32 MapIndex);
+	bool PreparePaintedWeightmaps();
+	bool InitPaintedWeightmap(int32 MapIndex, int32 Width, int32 Height, TArray<uint8> Pixels);
 	void Build();
 	void LoadDefaultSplatTexturesIfAvailable();
 	void UpdateLandscapeMaterialTextures(UMaterial& Material) const;
@@ -115,6 +134,7 @@ private:
 	TArray<uint16> HeightMap;
 
 	UTexture2D* SplatMaps[WeightmapCount]{};
+	FPaintedWeightmap PaintedWeightmaps[WeightmapCount];
 	FLandscapeLayer Layers[MaxLayerCount];
 	int32 WeightDebugLayerIndex = INDEX_NONE;
 	UMaterial* LandscapeMaterial = nullptr;

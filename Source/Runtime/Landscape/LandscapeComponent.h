@@ -12,6 +12,8 @@ public:
 	ULandscapeComponent();
 
 	virtual FPrimitiveSceneProxy* CreateSceneProxy() override;
+	bool LineTraceComponentLocal(const FRay& LocalRay, float& OutT) override;
+	bool GetSplatCoordinates(const FVector& WorldPoint, FVector2& OutUV, FVector2& OutWorldSize) const;
 
 	void SetSectionBase(int32 X, int32 Y);
 

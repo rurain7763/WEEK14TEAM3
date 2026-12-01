@@ -6,12 +6,21 @@
 #include "Engine/World.h"
 
 struct FTransform;
+class ALandscapeActor;
 class FImGuiRenderer;
 class FEditorUndoHistory;
 using FShadowPreviewQuery = std::function<bool(const ULightComponent*, FTexture2DArray*&, TArray<FLightShadowRenderData>&)>;
 
 using DetailsSelectionCallback = std::function<void(UActorComponent*)>;
 using DetailsDeleteComponentCallback = std::function<void(UActorComponent*)>;
+
+struct FLandscapePaintSettings
+{
+	bool bEnabled = false;
+	int32 LayerIndex = 0;
+	float RadiusMeters = 2.f;
+	float Strength = 0.5f;
+};
 
 class FDetailsPanel : public IEditorPanel
 {
@@ -65,6 +74,7 @@ public:
 		if (!bSame)
 		{
 			CommitPendingObjectEdit();
+			LandscapePaint.bEnabled = false;
 			EditingNameComponent = nullptr;
 			PendingRootComponent = nullptr;
 			PendingDeleteComponent = nullptr;
@@ -92,12 +102,16 @@ public:
 	{
 		if (World != InWorld)
 		{
+			LandscapePaint.bEnabled = false;
 			bPendingEditCommit = false;
 			PendingEditSnapshots.Empty();
 		}
 		World = InWorld;
 	}
 	const ULightComponent* GetSelectedLight() const;
+	ALandscapeActor* GetLandscapePaintTarget() const;
+	// 뷰포트 브러시에 디테일 패널의 현재 설정을 전달한다.
+	const FLandscapePaintSettings& GetLandscapePaintSettings() const { return LandscapePaint; }
 	void SetShadowPreviewQuery(FShadowPreviewQuery InQuery) { QueryShadowPreview = std::move(InQuery); }
 	void SetImGuiRenderer(FImGuiRenderer* InRenderer) { ImGuiRenderer = InRenderer; }
 
@@ -117,6 +131,7 @@ private:
 	UWorld* World = nullptr;
 	FEditorUndoHistory* UndoHistory = nullptr;
 	bool bFocused = false;
+	FLandscapePaintSettings LandscapePaint;
 	ImFont* CustomFont = nullptr;
 
 	struct FPendingObjectEditSnapshot

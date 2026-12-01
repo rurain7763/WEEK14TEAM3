@@ -2166,6 +2166,61 @@ namespace
 		}
 	}
 
+	// 뷰포트에서 칠할 레이어와 브러시 반경 및 강도를 편집한다.
+	void DrawLandscapePaint(ALandscapeActor& Landscape, FLandscapePaintSettings& Paint)
+	{
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		DrawPropertyGridLabel("Paint");
+		ImGui::TableSetColumnIndex(1);
+		ImGui::BeginDisabled(!Landscape.HasHeightMap());
+		ImGui::Checkbox("##LandscapePaint", &Paint.bEnabled);
+		ImGui::EndDisabled();
+		if (!Paint.bEnabled)
+			return;
+
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		DrawPropertyGridLabel("Paint Layer");
+		ImGui::TableSetColumnIndex(1);
+		ImGui::SetNextItemWidth(-1.f);
+		if (ImGui::BeginCombo("##PaintLayer", Landscape.GetLayer(Paint.LayerIndex).Name.c_str()))
+		{
+			for (int32 Index = 0; Index < ALandscapeActor::MaxLayerCount; ++Index)
+			{
+				ImGui::PushID(Index);
+				const FString Label = std::format("{} [{}]", Landscape.GetLayer(Index).Name, Index);
+				if (ImGui::Selectable(Label.c_str(), Paint.LayerIndex == Index))
+					Paint.LayerIndex = Index;
+				ImGui::PopID();
+			}
+			ImGui::EndCombo();
+		}
+		if (!Landscape.CanPaintLayer(Paint.LayerIndex))
+		{
+			const int32 MapIndex = Paint.LayerIndex / ALandscapeActor::ChannelsPerWeightmap;
+			if (!Landscape.GetSplatMap(MapIndex))
+				ImGui::TextWrapped("Assign an RGBA8 texture to Splat Map %d.", MapIndex + 1);
+			else
+				ImGui::TextWrapped("Paint requires RGBA8 textures in all assigned Splat Maps.");
+		}
+
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		DrawPropertyGridLabel("Brush Radius");
+		ImGui::TableSetColumnIndex(1);
+		ImGui::SetNextItemWidth(-1.f);
+		ImGui::DragFloat("##BrushRadius", &Paint.RadiusMeters, 0.05f, 0.01f, 500.f, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		DrawPropertyGridLabel("Brush Strength");
+		ImGui::TableSetColumnIndex(1);
+		ImGui::SetNextItemWidth(-1.f);
+		ImGui::SliderFloat("##BrushStrength", &Paint.Strength, 0.01f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::TextWrapped("Drag to paint. Shift + drag to erase.");
+	}
+
 	// RGBA 채널마다 레이어 이름, 알베도, 노멀맵, 타일 스케일을 편집한다.
 	bool DrawLandscapeLayers(ALandscapeActor& Landscape)
 	{
@@ -2243,7 +2298,8 @@ namespace
 	};
 
 	// 클래스 계층을 따라 올라가며 각 단계의 프로퍼티를 표시
-	bool DrawProperties(UObject* Object, ImFont* CustomFont, ELandscapeHeightMapImport* HeightMapImport = nullptr)
+	bool DrawProperties(UObject* Object, ImFont* CustomFont, ELandscapeHeightMapImport* HeightMapImport = nullptr,
+	                    FLandscapePaintSettings* LandscapePaint = nullptr)
 	{
 		if (!Object)
 		{
@@ -2319,6 +2375,8 @@ namespace
 						for (int32 MapIndex = 0; MapIndex < ALandscapeActor::WeightmapCount; ++MapIndex)
 							bChanged |= DrawLandscapeSplatMap(*Landscape, MapIndex);
 						DrawLandscapeWeightDebug(*Landscape);
+						if (LandscapePaint)
+							DrawLandscapePaint(*Landscape, *LandscapePaint);
 						bChanged |= DrawLandscapeLayers(*Landscape);
 					}
 					EndPropertyGridTable();
@@ -3909,6 +3967,12 @@ void FDetailsPanel::Tick(float DeltaTime)
 {
 }
 
+// Paint 모드가 켜진 단일 지형 선택을 반환한다.
+ALandscapeActor* FDetailsPanel::GetLandscapePaintTarget() const
+{
+	return LandscapePaint.bEnabled && TargetActors.Num() == 1 ? Cast<ALandscapeActor>(TargetActor) : nullptr;
+}
+
 const ULightComponent* FDetailsPanel::GetSelectedLight() const
 {
 	UActorComponent* Component = TargetComponent;
@@ -4264,7 +4328,7 @@ void FDetailsPanel::OnRender()
 
 		// 액터 -> 컴포넌트 순으로, 클래스별 프로퍼티 표시
 		ImGui::PushID(TargetActor);
-		DrawProperties(TargetActor, CustomFont, &HeightMapImport);
+		DrawProperties(TargetActor, CustomFont, &HeightMapImport, &LandscapePaint);
 		ImGui::PopID();
 
 		if (TargetComponent)

@@ -3,6 +3,7 @@
 #include "LandscapeComponent.h"
 #include "Landscape.h"
 #include "Asset/AssetManager.h"
+#include "Collision/Ray.h"
 #include "Engine/Scene.h"
 #include "Render/Material.h"
 #include "Render/RenderCommand.h"
@@ -10,10 +11,100 @@
 
 TMap<uint64, FLandscapeSharedBuffers> FLandscapeSceneProxy::SharedBuffersMap;
 
+namespace
+{
+	struct FLandscapeChunkGrid
+	{
+		int32 BaseX;
+		int32 BaseY;
+		int32 TotalQuadsX;
+		int32 TotalQuadsY;
+		int32 QuadsX;
+		int32 QuadsY;
+	};
+
+	// 높이맵 끝 청크의 실제 크기를 포함해 지형 그리드 범위를 구한다.
+	FLandscapeChunkGrid GetChunkGrid(const ALandscapeActor& Landscape, const ULandscapeComponent& Chunk)
+	{
+		const int32 BaseX = Chunk.GetSectionBaseX();
+		const int32 BaseY = Chunk.GetSectionBaseY();
+		const int32 TotalQuadsX = FMath::Max(1, Landscape.GetHeightMapWidth() - 1);
+		const int32 TotalQuadsY = FMath::Max(1, Landscape.GetHeightMapHeight() - 1);
+		return {BaseX, BaseY, TotalQuadsX, TotalQuadsY,
+		        FMath::Min(Chunk.GetComponentSizeQuads(), TotalQuadsX - BaseX),
+		        FMath::Min(Chunk.GetComponentSizeQuads(), TotalQuadsY - BaseY)};
+	}
+
+	// 청크 그리드 좌표를 렌더링과 피킹이 공유하는 정점 위치로 바꾼다.
+	FVector GetChunkPosition(const ALandscapeActor& Landscape, const FLandscapeChunkGrid& Grid, int32 X, int32 Y)
+	{
+		const int32 Width = Landscape.GetHeightMapWidth();
+		const int32 Column = FMath::Min(Grid.BaseX + X, Width - 1);
+		const int32 Row = FMath::Min(Grid.BaseY + Y, Landscape.GetHeightMapHeight() - 1);
+		const float Spacing = Landscape.GetSampleSpacing();
+		return FVector((Grid.QuadsY * 0.5f - Y) * Spacing, (X - Grid.QuadsX * 0.5f) * Spacing,
+		               FMath::Max(0.f, Landscape.GetHeightMap()[Row * Width + Column] * Landscape.GetHeightMapScale()));
+	}
+}
+
 // 프록시 할당과 머티리얼 갱신이 같은 객체 크기로 컴파일되도록 여기서 생성한다.
 FPrimitiveSceneProxy* ULandscapeComponent::CreateSceneProxy()
 {
 	return new FLandscapeSceneProxy(this);
+}
+
+// 에디터 피킹에서 청크의 LOD 0 삼각형 중 가장 가까운 교차점을 찾는다.
+bool ULandscapeComponent::LineTraceComponentLocal(const FRay& LocalRay, float& OutT)
+{
+	const ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
+	if (!Landscape || !GetSceneProxy() || Landscape->GetHeightMapWidth() < 1 || Landscape->GetHeightMapHeight() < 1 ||
+	    static_cast<int64>(Landscape->GetHeightMapWidth()) * Landscape->GetHeightMapHeight() != Landscape->GetHeightMap().Num())
+		return false;
+
+	const FLandscapeChunkGrid Grid = GetChunkGrid(*Landscape, *this);
+	if (Grid.BaseX < 0 || Grid.BaseY < 0)
+		return false;
+
+	const float InitialT = OutT;
+	for (int32 Y = 0; Y < Grid.QuadsY; ++Y)
+	{
+		FVector LT = GetChunkPosition(*Landscape, Grid, 0, Y);
+		FVector LB = GetChunkPosition(*Landscape, Grid, 0, Y + 1);
+		for (int32 X = 0; X < Grid.QuadsX; ++X)
+		{
+			const FVector RT = GetChunkPosition(*Landscape, Grid, X + 1, Y);
+			const FVector RB = GetChunkPosition(*Landscape, Grid, X + 1, Y + 1);
+			// 렌더링의 LOD 0 인덱스와 같은 대각선으로 쿼드를 나눈다.
+			float T;
+			if (RayIntersectsTriangle(LocalRay, LT, RT, RB, T) && T < OutT)
+				OutT = T;
+			if (RayIntersectsTriangle(LocalRay, LT, RB, LB, T) && T < OutT)
+				OutT = T;
+			LT = RT;
+			LB = RB;
+		}
+	}
+	return OutT < InitialT;
+}
+
+// 청크에 닿은 월드 좌표를 전체 지형의 Splat UV와 평면 크기로 바꾼다.
+bool ULandscapeComponent::GetSplatCoordinates(const FVector& WorldPoint, FVector2& OutUV, FVector2& OutWorldSize) const
+{
+	const ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
+	if (!Landscape || Landscape->GetSampleSpacing() <= 0.f)
+		return false;
+
+	const FLandscapeChunkGrid Grid = GetChunkGrid(*Landscape, *this);
+	const float Spacing = Landscape->GetSampleSpacing();
+	const FMatrix ToWorld = GetWorldMatrix();
+	const FVector LocalPoint = ToWorld.Inverse().TransformPosition(WorldPoint);
+	const float GridX = Grid.BaseX + Grid.QuadsX * 0.5f + LocalPoint.Y / Spacing;
+	const float GridY = Grid.BaseY + Grid.QuadsY * 0.5f - LocalPoint.X / Spacing;
+	OutUV = FVector2(FMath::Clamp(GridX / Grid.TotalQuadsX, 0.f, 1.f),
+	                 FMath::Clamp(GridY / Grid.TotalQuadsY, 0.f, 1.f));
+	OutWorldSize = FVector2(ToWorld.TransformVector(FVector(0.f, Grid.TotalQuadsX * Spacing, 0.f)).Size(),
+	                        ToWorld.TransformVector(FVector(Grid.TotalQuadsY * Spacing, 0.f, 0.f)).Size());
+	return true;
 }
 
 // 주어진 직사각형 청크의 LOD 인덱스 버퍼를 만든다.
@@ -119,10 +210,9 @@ void FLandscapeSceneProxy::MakePlane()
 	const float HeightMapScale = LandscapeActor->GetHeightMapScale();
 	const float SampleSpacing = LandscapeActor->GetSampleSpacing();
 
-	const int32 TotalQuadsX = FMath::Max(1, HeightMapWidth - 1);
-	const int32 TotalQuadsY = FMath::Max(1, HeightMapHeight - 1);
-	const int32 QuadsX = FMath::Min(Actual->GetComponentSizeQuads(), TotalQuadsX - SampleBaseX);
-	const int32 QuadsY = FMath::Min(Actual->GetComponentSizeQuads(), TotalQuadsY - SampleBaseY);
+	const FLandscapeChunkGrid Grid = GetChunkGrid(*LandscapeActor, *Actual);
+	const int32 QuadsX = Grid.QuadsX;
+	const int32 QuadsY = Grid.QuadsY;
 	if (HeightMapWidth < 1 || HeightMapHeight < 1 || static_cast<int64>(HeightMapWidth) * HeightMapHeight != HeightMap.Num() ||
 	    SampleBaseX < 0 || SampleBaseY < 0 || QuadsX < 1 || QuadsY < 1)
 	{
@@ -149,9 +239,8 @@ void FLandscapeSceneProxy::MakePlane()
 			const int32 LeftColumn = FMath::Max(0, Column - 1);
 			const int32 RightColumn = FMath::Min(Column + 1, HeightMapWidth - 1);
 			FVertex& Vertex = PlaneData.Vertices[Y * RowStride + X];
-			Vertex.Position = FVector((QuadsY * 0.5f - Y) * SampleSpacing, (X - QuadsX * 0.5f) * SampleSpacing,
-			                          FMath::Max(0.f, HeightMap[Row * HeightMapWidth + Column] * HeightMapScale));
-			Vertex.UV = FVector2(static_cast<float>(GridX) / TotalQuadsX, static_cast<float>(GridY) / TotalQuadsY);
+			Vertex.Position = GetChunkPosition(*LandscapeActor, Grid, X, Y);
+			Vertex.UV = FVector2(static_cast<float>(GridX) / Grid.TotalQuadsX, static_cast<float>(GridY) / Grid.TotalQuadsY);
 
 			// 청크 경계의 양쪽이 같은 노멀을 얻도록 원본 높이맵의 이웃을 사용한다.
 			const float DeltaX = (HeightMap[Row * HeightMapWidth + RightColumn] - HeightMap[Row * HeightMapWidth + LeftColumn]) * HeightMapScale;

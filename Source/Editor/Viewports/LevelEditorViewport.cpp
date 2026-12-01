@@ -304,7 +304,7 @@ void FLevelEditorViewportClient::Draw(const FSceneView* View, FScenePassCallback
 		{
 			Outline->Render(&SceneView, ViewportSetting);
 		};
-	if (bIsActiveViewport && Gizmo->GetTarget())
+	if (bIsActiveViewport && Gizmo->GetTarget() && !GEditor->IsLandscapePaintMode())
 		Callbacks.Overlays.EditorGizmo = [&SceneView, Gizmo]
 		{
 			Gizmo->Render(&SceneView);

@@ -3,15 +3,133 @@
 #include "LandscapeComponent.h"
 #include "LandscapeRender.h"
 #include "Asset/AssetManager.h"
+#include "Asset/AssetUtils.h"
+#include "Collision/Ray.h"
 #include "Core/Misc/Paths.h"
 #include "Render/ImageLoader.h"
 #include "Render/Material.h"
+#include "Render/RenderCommand.h"
 #include "Render/Texture2D.h"
 #include "UObject/UObjectGlobals.h"
+#include <wincrypt.h>
+
+#pragma comment(lib, "crypt32.lib")
 
 namespace
 {
 	constexpr int32 TestRawSize = 257;
+	constexpr int32 WeightmapPixelSize = 4;
+
+	// 픽셀 바이트를 JSON 숫자 배열보다 작은 Base64 문자열로 바꾼다.
+	FString EncodeWeightmapPixels(const TArray<uint8>& Pixels)
+	{
+		constexpr DWORD Flags = CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF;
+		DWORD Length = 0;
+		if (!CryptBinaryToStringA(Pixels.GetData(), Pixels.Num(), Flags, nullptr, &Length))
+			return {};
+
+		FString Encoded(Length, '\0');
+		if (!CryptBinaryToStringA(Pixels.GetData(), Pixels.Num(), Flags, Encoded.data(), &Length))
+			return {};
+		Encoded.resize(Length);
+		if (!Encoded.empty() && Encoded.back() == '\0')
+			Encoded.pop_back();
+		return Encoded;
+	}
+
+	// 저장된 문자열이 가중치 맵 크기와 맞을 때만 픽셀로 복원한다.
+	bool DecodeWeightmapPixels(const FString& Encoded, int32 ByteCount, TArray<uint8>& OutPixels)
+	{
+		constexpr DWORD Flags = CRYPT_STRING_BASE64 | CRYPT_STRING_STRICT;
+		const DWORD Length = static_cast<DWORD>(Encoded.size());
+		DWORD DecodedSize = 0;
+		if (!Length || !CryptStringToBinaryA(Encoded.data(), Length, Flags, nullptr, &DecodedSize, nullptr, nullptr) ||
+		    DecodedSize != static_cast<DWORD>(ByteCount))
+			return false;
+
+		OutPixels.SetNum(ByteCount);
+		return CryptStringToBinaryA(Encoded.data(), Length, Flags, OutPixels.GetData(), &DecodedSize, nullptr, nullptr) != FALSE;
+	}
+
+	// 브러시 경계에 걸친 위치를 가중치 맵 안의 텍셀 번호로 바꾼다.
+	int32 ClampWeightmapTexel(float Position, float TexelSize, int32 Count)
+	{
+		return static_cast<int32>(FMath::Clamp(floorf(Position / TexelSize), 0.f, static_cast<float>(Count - 1)));
+	}
+
+	// 해상도가 다른 맵을 같은 UV 위치의 픽셀끼리 함께 편집할 수 있게 맞춘다.
+	TArray<uint8> ResampleWeightmapPixels(const TArray<uint8>& Source, int32 SourceWidth, int32 SourceHeight,
+	                                     int32 Width, int32 Height)
+	{
+		TArray<uint8> Result;
+		Result.SetNum(Width * Height * WeightmapPixelSize);
+		for (int32 Y = 0; Y < Height; ++Y)
+		{
+			const float SourceY = FMath::Clamp((Y + 0.5f) * SourceHeight / Height - 0.5f, 0.f, float(SourceHeight - 1));
+			const int32 Top = static_cast<int32>(SourceY);
+			const int32 Bottom = FMath::Min(Top + 1, SourceHeight - 1);
+			for (int32 X = 0; X < Width; ++X)
+			{
+				const float SourceX = FMath::Clamp((X + 0.5f) * SourceWidth / Width - 0.5f, 0.f, float(SourceWidth - 1));
+				const int32 Left = static_cast<int32>(SourceX);
+				const int32 Right = FMath::Min(Left + 1, SourceWidth - 1);
+				for (int32 Channel = 0; Channel < WeightmapPixelSize; ++Channel)
+				{
+					const float TL = Source[(Top * SourceWidth + Left) * WeightmapPixelSize + Channel];
+					const float TR = Source[(Top * SourceWidth + Right) * WeightmapPixelSize + Channel];
+					const float BL = Source[(Bottom * SourceWidth + Left) * WeightmapPixelSize + Channel];
+					const float BR = Source[(Bottom * SourceWidth + Right) * WeightmapPixelSize + Channel];
+					const float TopWeight = FMath::Lerp(TL, TR, SourceX - Left);
+					const float BottomWeight = FMath::Lerp(BL, BR, SourceX - Left);
+					Result[(Y * Width + X) * WeightmapPixelSize + Channel] =
+					    static_cast<uint8>(roundf(FMath::Lerp(TopWeight, BottomWeight, SourceY - Top)));
+				}
+			}
+		}
+		return Result;
+	}
+
+	// 브러시가 선택한 몫을 바꾸고 남은 가중치를 기존 레이어 비율대로 나눈다.
+	bool BlendWeightmapTexel(int32 (&Weights)[ALandscapeActor::MaxLayerCount], int32 LayerIndex, int32 Delta)
+	{
+		int32 Sum = 0;
+		for (int32 Weight : Weights)
+			Sum += Weight;
+		if (Sum == 0)
+		{
+			Weights[0] = 255;
+			Sum = 255;
+		}
+
+		const int32 OtherSum = Sum - Weights[LayerIndex];
+		const int32 CurrentWeight = (Weights[LayerIndex] * 255 + Sum / 2) / Sum;
+		const int32 NewWeight = FMath::Clamp(CurrentWeight + Delta, 0, 255);
+		if ((NewWeight == 0 && CurrentWeight == 0) || (LayerIndex == 0 && OtherSum == 0))
+			return false;
+
+		const int32 Budget = 255 - NewWeight;
+		int32 RunningSum = 0, Distributed = 0;
+		for (int32 Layer = 0; Layer < ALandscapeActor::MaxLayerCount; ++Layer)
+		{
+			if (Layer == LayerIndex)
+			{
+				Weights[Layer] = NewWeight;
+			}
+			else if (OtherSum > 0)
+			{
+				// 누적 몫을 반올림하면 각 채널을 따로 반올림할 때와 달리 합계가 255로 유지된다.
+				RunningSum += Weights[Layer];
+				const int32 Share = (RunningSum * Budget + OtherSum / 2) / OtherSum;
+				Weights[Layer] = Share - Distributed;
+				Distributed = Share;
+			}
+			else
+			{
+				Weights[Layer] = Layer == 0 ? Budget : 0;
+			}
+		}
+		return true;
+	}
 
 	// 지형 텍스처 참조를 에셋 경로로 저장하고 로드할 때 다시 찾는다.
 	void SerializeLandscapeTexture(FStructuredArchive::FSlot Slot, UTexture2D*& Texture)
@@ -35,6 +153,9 @@ ALandscapeActor::ALandscapeActor()
 	for (int32 Index = 0; Index < MaxLayerCount; ++Index)
 		SetLayerName(Index, {});
 }
+
+// 액터가 보유한 편집용 가중치 텍스처를 액터와 함께 정리한다.
+ALandscapeActor::~ALandscapeActor() = default;
 
 void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 {
@@ -101,6 +222,7 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 				SerializeLandscapeTexture(*SecondMapSlot, SplatMaps[1]);
 		}
 
+		SerializePaintedWeightmaps(Settings);
 		if (Ar.IsLoading())
 			SyncLandscapeMaterial();
 	}
@@ -160,11 +282,276 @@ void ALandscapeActor::ApplyHeightMap(TArray<uint16>&& Samples, int32 Width, int3
 // 지정한 SplatMap을 교체하고 머티리얼과 프록시를 동기화한다.
 void ALandscapeActor::SetSplatMap(int32 MapIndex, UTexture2D* InSplatMap)
 {
-	if (MapIndex < 0 || MapIndex >= WeightmapCount)
+	if (MapIndex < 0 || MapIndex >= WeightmapCount || SplatMaps[MapIndex] == InSplatMap)
 		return;
 
 	SplatMaps[MapIndex] = InSplatMap;
+	PaintedWeightmaps[MapIndex] = FPaintedWeightmap{};
 	SyncLandscapeMaterial();
+}
+
+// 현재 머티리얼이 사용하는 편집본 또는 원본 가중치 텍스처를 반환한다.
+UTexture2D* ALandscapeActor::GetRenderedSplatMap(int32 MapIndex) const
+{
+	UTexture2D* PaintedTexture = PaintedWeightmaps[MapIndex].Texture.get();
+	return PaintedTexture ? PaintedTexture : SplatMaps[MapIndex];
+}
+
+// 현재 SplatMap을 PNG로 내보내거나 편집할 수 있는 RGBA8 픽셀로 읽는다.
+FImageData ALandscapeActor::ReadSplatMapImage(int32 MapIndex) const
+{
+	const FPaintedWeightmap& Painted = PaintedWeightmaps[MapIndex];
+	if (Painted.Texture)
+	{
+		FImageData Image;
+		Image.Width = Painted.Width;
+		Image.Height = Painted.Height;
+		Image.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+		Image.BytesPerPixel = WeightmapPixelSize;
+		Image.Pixels = Painted.Pixels;
+		return Image;
+	}
+
+	const UTexture2D* Source = SplatMaps[MapIndex];
+	if (!Source || Source->GetPath().empty())
+		return {};
+
+	FImageData Image = ImageLoader::LoadAuto(FAssetUtils::ResolveAssetFilePath(Source->GetPath()));
+	if (Image.Format != DXGI_FORMAT_R8G8B8A8_UNORM || Image.Width != Source->GetWidth() ||
+	    Image.Height != Source->GetHeight() || Image.GetRowPitch() != Image.Width * WeightmapPixelSize ||
+	    static_cast<uint64>(Image.Pixels.Num()) < static_cast<uint64>(Image.GetRowPitch()) * Image.Height)
+		return {};
+
+	Image.Pixels.SetNum(Image.GetRowPitch() * Image.Height);
+	return Image;
+}
+
+// 편집된 픽셀이 있는 SplatMap만 씬에 저장하고 로드할 때 텍스처를 복원한다.
+void ALandscapeActor::SerializePaintedWeightmaps(FStructuredArchive::FRecord Record)
+{
+	constexpr const char* Fields[] = {"PaintedWeightmap", "PaintedWeightmap2"};
+	const bool bLoading = Record.GetUnderlyingArchive().IsLoading();
+	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
+	{
+		FPaintedWeightmap& Painted = PaintedWeightmaps[MapIndex];
+		if (bLoading)
+			Painted = FPaintedWeightmap{};
+		auto Slot = Record.TryEnterField(Fields[MapIndex], Painted.Texture != nullptr);
+		if (!Slot)
+			continue;
+
+		auto MapRecord = Slot->EnterRecord();
+		int32 Width = Painted.Width;
+		int32 Height = Painted.Height;
+		MapRecord << SA_VALUE("Width", Width) << SA_VALUE("Height", Height);
+		FString Encoded = bLoading ? FString{} : EncodeWeightmapPixels(Painted.Pixels);
+		MapRecord << SA_VALUE("Pixels", Encoded);
+		if (bLoading)
+		{
+			constexpr int32 MaxSize = D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION;
+			if (Width < 1 || Height < 1 || Width > MaxSize || Height > MaxSize)
+				continue;
+
+			TArray<uint8> Pixels;
+			if (DecodeWeightmapPixels(Encoded, Width * Height * WeightmapPixelSize, Pixels))
+				InitPaintedWeightmap(MapIndex, Width, Height, std::move(Pixels));
+		}
+	}
+}
+
+// CPU 픽셀로 이 Landscape만 사용하는 가중치 텍스처를 만든다.
+bool ALandscapeActor::InitPaintedWeightmap(int32 MapIndex, int32 Width, int32 Height, TArray<uint8> Pixels)
+{
+	FTextureDesc Desc{};
+	Desc.Width = Width;
+	Desc.Height = Height;
+	Desc.Format = ETextureFormat::R8G8B8A8_UNorm;
+	Desc.MipLevels = 0;
+	Desc.BindFlags = ETextureBindFlags::ShaderResource | ETextureBindFlags::RenderTarget;
+	Desc.bGenerateMips = true;
+	TUniquePtr<FTexture2D> Resource = RenderCommand::CreateTexture2D(Desc, Pixels.GetData());
+	if (!Resource || !Resource->GetSRV())
+		return false;
+
+	FPaintedWeightmap& Painted = PaintedWeightmaps[MapIndex];
+	if (!Painted.Texture)
+		Painted.Texture.reset(NewObject<UTexture2D>(this));
+	Painted.Texture->SetResource(std::move(Resource));
+	Painted.Width = Width;
+	Painted.Height = Height;
+	Painted.Pixels = std::move(Pixels);
+	return true;
+}
+
+// 선택한 레이어의 맵과 함께 섞이는 맵을 모두 편집할 수 있는지 확인한다.
+bool ALandscapeActor::CanPaintLayer(int32 LayerIndex) const
+{
+	if (LayerIndex < 0 || LayerIndex >= MaxLayerCount)
+		return false;
+
+	const int32 SelectedMapIndex = LayerIndex / ChannelsPerWeightmap;
+	if (!SplatMaps[SelectedMapIndex] && !PaintedWeightmaps[SelectedMapIndex].Texture)
+		return false;
+
+	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
+	{
+		const UTexture2D* Source = SplatMaps[MapIndex];
+		if (PaintedWeightmaps[MapIndex].Pixels.IsEmpty() && Source &&
+		    (Source->GetPath().empty() || !Source->GetResource() ||
+		     Source->GetResource()->GetFormat() != DXGI_FORMAT_R8G8B8A8_UNORM))
+			return false;
+	}
+	return true;
+}
+
+// 원본 텍스처에서 가중치 맵의 CPU 편집본을 한 번 만든다.
+bool ALandscapeActor::LoadPaintedWeightmapPixels(int32 MapIndex)
+{
+	FPaintedWeightmap& Painted = PaintedWeightmaps[MapIndex];
+	const UTexture2D* Source = SplatMaps[MapIndex];
+	if (!Painted.Pixels.IsEmpty() || !Source)
+		return true;
+
+	FImageData Image = ReadSplatMapImage(MapIndex);
+	if (!Image.IsValid())
+		return false;
+
+	Painted.Width = Image.Width;
+	Painted.Height = Image.Height;
+	Painted.Pixels = std::move(Image.Pixels);
+	return true;
+}
+
+// 레이어들이 가중치를 교환할 수 있도록 맵 해상도를 맞춘다.
+bool ALandscapeActor::PreparePaintedWeightmaps()
+{
+	int32 Width = 0, Height = 0;
+	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
+	{
+		if (!LoadPaintedWeightmapPixels(MapIndex))
+			return false;
+		Width = FMath::Max(Width, PaintedWeightmaps[MapIndex].Width);
+		Height = FMath::Max(Height, PaintedWeightmaps[MapIndex].Height);
+	}
+
+	FPaintedWeightmap& BaseMap = PaintedWeightmaps[0];
+	if (BaseMap.Pixels.IsEmpty())
+	{
+		// 첫 번째 맵이 없어도 셰이더의 기본 레이어 0을 브러시로 섞을 수 있어야 한다.
+		BaseMap.Width = Width;
+		BaseMap.Height = Height;
+		BaseMap.Pixels.SetNum(Width * Height * WeightmapPixelSize);
+	}
+	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
+	{
+		FPaintedWeightmap& Painted = PaintedWeightmaps[MapIndex];
+		if (Painted.Pixels.IsEmpty())
+			continue;
+
+		const bool bResize = Painted.Width != Width || Painted.Height != Height;
+		if (!bResize && Painted.Texture)
+			continue;
+
+		const bool bNewTexture = !Painted.Texture;
+		TArray<uint8> Pixels = bResize ? ResampleWeightmapPixels(Painted.Pixels, Painted.Width, Painted.Height, Width, Height)
+		                               : std::move(Painted.Pixels);
+		if (!InitPaintedWeightmap(MapIndex, Width, Height, std::move(Pixels)))
+			return false;
+		if (bNewTexture)
+			SyncLandscapeMaterial();
+	}
+	return true;
+}
+
+// 두 브러시 위치 사이를 칠하고 달라진 픽셀만 GPU에 보낸다.
+void ALandscapeActor::PaintLayer(int32 LayerIndex, const FVector2& StartUV, const FVector2& EndUV,
+                                  const FVector2& WorldSize, float Radius, float WeightDelta)
+{
+	if (!CanPaintLayer(LayerIndex) || WorldSize.X <= 0.f || WorldSize.Y <= 0.f || Radius <= 0.f || WeightDelta == 0.f ||
+	    !PreparePaintedWeightmaps())
+		return;
+
+	const FPaintedWeightmap& SelectedMap = PaintedWeightmaps[LayerIndex / ChannelsPerWeightmap];
+	const int32 Width = SelectedMap.Width;
+	const int32 Height = SelectedMap.Height;
+	uint8* MapPixels[WeightmapCount];
+	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
+		MapPixels[MapIndex] = PaintedWeightmaps[MapIndex].Pixels.IsEmpty() ? nullptr : PaintedWeightmaps[MapIndex].Pixels.GetData();
+
+	const FVector2 Start(StartUV.X * WorldSize.X, StartUV.Y * WorldSize.Y);
+	const FVector2 End(EndUV.X * WorldSize.X, EndUV.Y * WorldSize.Y);
+	const FVector2 TexelSize(WorldSize.X / Width, WorldSize.Y / Height);
+	const int32 MinX = ClampWeightmapTexel(FMath::Min(Start.X, End.X) - Radius, TexelSize.X, Width);
+	const int32 MaxX = ClampWeightmapTexel(FMath::Max(Start.X, End.X) + Radius, TexelSize.X, Width);
+	const int32 MinY = ClampWeightmapTexel(FMath::Min(Start.Y, End.Y) - Radius, TexelSize.Y, Height);
+	const int32 MaxY = ClampWeightmapTexel(FMath::Max(Start.Y, End.Y) + Radius, TexelSize.Y, Height);
+	int32 DirtyMinX = Width, DirtyMinY = Height;
+	int32 DirtyMaxX = -1, DirtyMaxY = -1;
+	bool MapChanged[WeightmapCount]{};
+	const int32 RowPitch = Width * WeightmapPixelSize;
+	const int32 Direction = WeightDelta > 0.f ? 1 : -1;
+	for (int32 Y = MinY; Y <= MaxY; ++Y)
+	{
+		for (int32 X = MinX; X <= MaxX; ++X)
+		{
+			// SplatMap을 샘플링하는 GPU와 같은 텍셀 중심을 사용한다.
+			const FVector2 Center((X + 0.5f) * TexelSize.X, (Y + 0.5f) * TexelSize.Y);
+			const float Falloff = 1.f - DistanceToSegment(Center, Start, End) / Radius;
+			if (Falloff <= 0.f)
+				continue;
+
+			// 약한 브러시도 8비트 반올림으로 멈추지 않도록 최소 1씩 바꾼다.
+			const int32 Step = FMath::Max(1, static_cast<int32>(roundf(255.f * fabsf(WeightDelta) * Falloff)));
+			const int32 PixelOffset = Y * RowPitch + X * WeightmapPixelSize;
+			int32 Weights[MaxLayerCount]{};
+			for (int32 Layer = 0; Layer < MaxLayerCount; ++Layer)
+			{
+				if (const uint8* Pixels = MapPixels[Layer / ChannelsPerWeightmap])
+					Weights[Layer] = Pixels[PixelOffset + Layer % ChannelsPerWeightmap];
+			}
+			if (!BlendWeightmapTexel(Weights, LayerIndex, Direction * Step))
+				continue;
+
+			bool bPixelChanged = false;
+			for (int32 Layer = 0; Layer < MaxLayerCount; ++Layer)
+			{
+				const int32 MapIndex = Layer / ChannelsPerWeightmap;
+				uint8* Pixels = MapPixels[MapIndex];
+				if (!Pixels)
+					continue;
+
+				const uint8 Result = static_cast<uint8>(Weights[Layer]);
+				uint8& Weight = Pixels[PixelOffset + Layer % ChannelsPerWeightmap];
+				if (Weight != Result)
+				{
+					Weight = Result;
+					MapChanged[MapIndex] = true;
+					bPixelChanged = true;
+				}
+			}
+			if (!bPixelChanged)
+				continue;
+
+			DirtyMinX = FMath::Min(DirtyMinX, X);
+			DirtyMinY = FMath::Min(DirtyMinY, Y);
+			DirtyMaxX = FMath::Max(DirtyMaxX, X);
+			DirtyMaxY = FMath::Max(DirtyMaxY, Y);
+		}
+	}
+	if (DirtyMaxX < DirtyMinX)
+		return;
+
+	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
+	{
+		if (!MapChanged[MapIndex])
+			continue;
+
+		const FPaintedWeightmap& Painted = PaintedWeightmaps[MapIndex];
+		const uint8* FirstPixel = Painted.Pixels.GetData() + DirtyMinY * RowPitch + DirtyMinX * WeightmapPixelSize;
+		RenderCommand::UpdateTexture2DRegion(*Painted.Texture->GetResource(), DirtyMinX, DirtyMinY,
+		                                      DirtyMaxX - DirtyMinX + 1, DirtyMaxY - DirtyMinY + 1,
+		                                      FirstPixel, RowPitch, true);
+	}
 }
 
 // 레이어의 표시 이름을 바꾸고, 비어 있으면 슬롯 기본 이름을 사용한다.
@@ -263,7 +650,7 @@ void ALandscapeActor::UpdateLandscapeMaterialTextures(UMaterial& Material) const
 	using FLayout = FLandscapeMaterialConstants;
 	Material.Textures.SetNum(FLayout::TextureCount);
 	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
-		Material.Textures[MapIndex] = SplatMaps[MapIndex];
+		Material.Textures[MapIndex] = GetRenderedSplatMap(MapIndex);
 	for (int32 LayerIndex = 0; LayerIndex < MaxLayerCount; ++LayerIndex)
 	{
 		Material.Textures[FLayout::AlbedoOffset + LayerIndex] = Layers[LayerIndex].AlbedoTexture;
