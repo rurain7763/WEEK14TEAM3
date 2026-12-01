@@ -9,6 +9,7 @@
 class UPrimitiveComponent;
 class ANavigationData;
 class FRecastQueryFilter;
+class FLineBatcher;
 
 // UE: NavigationSystem/Public/NavigationData.h의 FNavigationPath
 // 질의 결과 경로. 꺾임점 배열과 상태를 들고, 여러 곳이 TSharedPtr로 공유한다.
@@ -24,6 +25,10 @@ struct FNavigationPath
 
 	bool IsValid() const { return bIsReady && PathPoints.Num() > 1; }
 	void Invalidate() { bUpToDate = false; }
+
+	// UE: FNavigationPath::DebugDraw. 경로를 선과 점으로 그린다.
+	// NextPathPointIndex보다 앞(이미 지난 구간)은 회색, 남은 구간은 노랑(부분 경로면 주황)이다.
+	void DebugDraw(FLineBatcher& LineBatcher, int32 NextPathPointIndex = 0) const;
 };
 
 using FNavPathSharedPtr = TSharedPtr<FNavigationPath>;

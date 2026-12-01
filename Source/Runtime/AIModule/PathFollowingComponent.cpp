@@ -6,6 +6,7 @@
 #include "NavigationSystem/NavigationSystem.h"
 #include "Engine/World.h"
 #include "UObject/Casts.h"
+#include "UObject/UObjectIterator.h"
 #include <algorithm>
 
 namespace
@@ -190,4 +191,21 @@ bool UPathFollowingComponent::UpdateBlockDetection(const APawn& Pawn, float Delt
 	LastBlockSampleLocation = Location;
 	BlockSampleTime = 0.0f;
 	return bBlocked;
+}
+
+void DrawPathFollowingDebug(UWorld* World, FLineBatcher* LineBatcher)
+{
+	if (!World || !LineBatcher)
+		return;
+
+	for (TObjectIterator<UPathFollowingComponent> It; It; ++It)
+	{
+		const UPathFollowingComponent* PathFollowing = *It;
+		if (!PathFollowing || PathFollowing->GetWorld() != World || PathFollowing->GetStatus() != EPathFollowingStatus::Moving)
+			continue;
+		if (const FNavPathSharedPtr& Path = PathFollowing->GetPath())
+		{
+			Path->DebugDraw(*LineBatcher, PathFollowing->GetCurrentPathIndex());
+		}
+	}
 }

@@ -25,6 +25,7 @@
 #include "Asset/AssetManager.h"
 #include "Components/BrushComponent.h"
 #include "NavigationSystem/NavMesh/NavMeshRenderingComponent.h"
+#include "AIModule/PathFollowingComponent.h"
 
 FLevelEditorViewportClient* GCurrentLevelEditingViewportClient = nullptr;
 
@@ -261,6 +262,7 @@ void FLevelEditorViewportClient::Draw(const FSceneView* View, FScenePassCallback
 			if (EngineShowFlags.bShowNavigation)
 			{
 				DrawNavMeshDebugLines(GetWorld(), LineBatcher);
+				DrawPathFollowingDebug(GetWorld(), LineBatcher);
 			}
 			DrawSpringArms(GetWorld(), LineBatcher, SelectedActor);
 			if (EngineShowFlags.bShowParticles)

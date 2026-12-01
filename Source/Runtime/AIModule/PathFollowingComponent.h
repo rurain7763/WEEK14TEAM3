@@ -5,6 +5,11 @@
 #include "PathFollowingComponent.generated.h"
 
 class APawn;
+class UWorld;
+class FLineBatcher;
+
+// 월드에서 경로를 따라가는 중인 UPathFollowingComponent의 경로를 모두 그린다 (Show → Navigation)
+void DrawPathFollowingDebug(UWorld* World, FLineBatcher* LineBatcher);
 
 // UE: AIModule/Classes/Navigation/PathFollowingComponent.h
 namespace EPathFollowingStatus

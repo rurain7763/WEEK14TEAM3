@@ -2,6 +2,8 @@
 #include "Editor/EditorUI/EditorStyle.h"
 
 #include "Editor/KurisuEd/EditorEngine.h"
+#include "NavigationSystem/NavMesh/NavMeshRenderingComponent.h"
+#include "AIModule/PathFollowingComponent.h"
 #include "Editor/KurisuEd/Editor.h"
 
 #include "Core/EngineStatics.h"
@@ -2318,6 +2320,15 @@ void UEditorEngine::DrawPIEDebug(UWorld* World, const FMatrix& ViewProjection)
 
 	// 충돌 도형·스프링 암 같은 배치 라인은 에디터 뷰와 SIE에서만 그린다. 게임 화면에는 올리지 않는다.
 	FLineBatcher* LineBatcher = World->LineBatcher.get();
+
+	// Show → Navigation: NavMesh 선과 따라가는 중인 경로. NavMesh 면은 프록시가 같은 설정으로 이미 그린다.
+	if (Settings.bShowNavigation)
+	{
+		LineBatcher->BeginFrame();
+		DrawNavMeshDebugLines(World, LineBatcher);
+		DrawPathFollowingDebug(World, LineBatcher);
+		LineBatcher->OnRender(ViewProjection);
+	}
 
 	// root는 바닥 높이라 가려지기 쉬우므로 깊이 테스트 없이 따로 그린다 (항상 위에 보임)
 	if (Settings.bShowRootDebug)
