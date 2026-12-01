@@ -315,7 +315,9 @@ bool USceneComponent::MoveComponent(const FVector& Delta, const FRotator& NewRot
 			Result.Init(Start, Destination);
 			bBlocked = World->SweepSingle(FRay(Start, Delta.Normalized()), Delta.Size(), GetCollisionRadius(), Result, Owner);
 			if (bBlocked)
+			{
 				Destination = Start + Delta * Result.Time + Result.ImpactNormal * 0.1f; // 1mm 접촉 여유 (cm)
+			}
 		}
 	}
 	SetWorldLocationAndRotation(Destination, NewRotation, false);

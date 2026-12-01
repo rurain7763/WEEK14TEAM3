@@ -16,6 +16,15 @@ struct FAABB
 {
 	FVector Center;
 	FVector Extent;
+
+	inline FBox ToBox() const
+	{
+		return FBox
+		{
+			.Min = Center - Extent,
+			.Max = Center + Extent
+		};
+	}
 };
 
 struct FOBB

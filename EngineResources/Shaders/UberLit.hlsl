@@ -1,12 +1,6 @@
 #pragma pack_matrix(row_major)
 
-#include "LightData.hlsli"
-#include "LightEvaluation.hlsli"
-#include "LightGridCommon.hlsli"
-#include "VertexFactory.hlsli"
-
 // 셰이더 스캐너는 매크로 정의 없이 이 파일을 컴파일하므로 기본 변형에는 Lambert를 쓴다.
-// 명시적인 변형은 조명 모델 또는 뷰 모드 하나만 1로 설정한다.
 #if !defined(LIGHTING_MODEL_GOURAUD) && !defined(LIGHTING_MODEL_LAMBERT) && !defined(LIGHTING_MODEL_PHONG) && !defined(LIGHTING_MODEL_UNLIT) && !defined(VIEW_MODE_WORLD_NORMAL)
     #define LIGHTING_MODEL_LAMBERT 1
 #endif
@@ -15,35 +9,8 @@
     #error Exactly one lighting model or view mode must be enabled.
 #endif
 
-struct FAmbientLightInfo
-{
-    float4 ColorIntensity; // rgb: 선형 색상, a: 광도
-};
-
-cbuffer PerObject : register(b0)
-{
-    matrix World;
-    matrix View;
-    matrix Projection;
-    matrix NormalMatrix; // World 행렬의 역행렬을 전치한 법선 변환 행렬
-    float4 ShadowFlags; // w: editor visualization mesh, always unlit
-};
-
-cbuffer Lighting : register(b1)
-{
-    FAmbientLightInfo Ambient;
-    float4 CameraPosition;
-    uint4 LightCounts; // x: 포인트 개수, y: 스포트 개수, z: 방향광 개수
-    uint4 LightOffsets; // SceneLights에서 각 종류가 시작되는 위치, 순서는 위와 같음
-    // 그림자는 광원마다 Light.ShadowMapChannel로 ScreenShadowMask(t13)에서 읽는다.
-};
-
-StructuredBuffer<FLightRenderParameters> SceneLights : register(t8);
-StructuredBuffer<uint4> TileLightRanges : register(t9);
-StructuredBuffer<uint> TilePointIndices : register(t10);
-StructuredBuffer<uint> TileSpotIndices : register(t12);
-// 그림자 광원마다 배정된 채널(R~A)에 Projection 결과가 들어 있다. 1 = 빛 받음.
-Texture2D<float4> ScreenShadowMask : register(t13);
+#include "ForwardLightingCommon.hlsli"
+#include "VertexFactory.hlsli"
 
 cbuffer MaterialParams : register(b2)
 {
@@ -85,25 +52,6 @@ struct FUberOutput
 #endif
 };
 
-// 광원의 그림자 (1 = 빛 받음). 채널이 없거나 이 물체의 bReceiveShadow가 꺼져 있으면 1.
-// Gouraud는 채널을 받지 않으므로 정점 셰이더에서 불려도 마스크를 읽지 않는다.
-float GetLightShadow(FLightRenderParameters Light, float3 PixelPosition)
-{
-    if (Light.ShadowMapChannel == INVALID_SHADOW_CHANNEL || ShadowFlags.x < 0.5f) return 1.0f;
-    return ScreenShadowMask.Load(int3(int2(PixelPosition.xy), 0))[Light.ShadowMapChannel];
-}
-
-
-float3 DecodeMapNormal(float3 Sample, float Encoding)
-{
-    if (Encoding > 1.5f)
-    {
-        float2 XY = Encoding > 2.5f ? Sample.xy : Sample.xy * 2.0f - 1.0f;
-        return float3(XY, sqrt(saturate(1.0f - dot(XY, XY))));
-    }
-    return Sample * 2.0f - 1.0f;
-}
-
 // 조명과 World Normal 보기가 같은 노멀맵 해석 및 TBN 변환을 사용한다.
 float3 GetShadingNormal(VS_OUT Input)
 {
@@ -129,192 +77,6 @@ float3 GetShadingNormal(VS_OUT Input)
     }
     return N;
 }
-
-#if !VIEW_MODE_WORLD_NORMAL
-float3 CalculateAmbientLight(FAmbientLightInfo Info)
-{
-    return Info.ColorIntensity.rgb * max(Info.ColorIntensity.a, 0.0f);
-}
-
-void AddLight(inout FLightResult Result, float3 N, float3 V, float3 L,
-    float3 Radiance, bool bIncludeSpecular)
-{
-    AccumulateLight(Result, N, V, L, Radiance, SpecularColorShininess.rgb,
-        SpecularColorShininess.w, bIncludeSpecular);
-}
-
-void CalculateDirectionalLight(inout FLightResult Result, FLightRenderParameters Info, float3 N, float3 V, bool bIncludeSpecular)
-{
-    if (Info.Intensity <= 0.0f)
-    {
-        return;
-    }
-    
-    float3 L = normalize(-Info.Direction);
-    float3 Radiance = Info.Color * Info.Intensity;
-    
-    AddLight(Result, N, V, L, Radiance, bIncludeSpecular);
-}
-
-void CalculatePointLight(inout FLightResult Result, FLightRenderParameters Info,
-    float3 P, float3 N, float3 V, bool bIncludeSpecular)
-{
-    float3 ToLight = Info.Position - P;
-    float DistanceSquared = dot(ToLight, ToLight);
-    float RadiusSquared = Info.Radius * Info.Radius;
-    if (RadiusSquared <= 0.0f || DistanceSquared >= RadiusSquared || DistanceSquared < 1.0e-8f)
-        return;
-    float Distance = sqrt(max(DistanceSquared, 1.0e-6f));
-    // Point Light의 RadiusFallOff를 반경 감쇠 지수로 사용한다.
-    float Fade = pow(saturate(1.0f - Distance / Info.Radius), max(Info.FalloffExponent, 0.0f));
-    if (Fade <= 0.0f) return;
-    float3 L = ToLight / Distance;
-    float3 Radiance = Info.Color * max(Info.Intensity, 0.0f) * Fade;
-    AddLight(Result, N, V, L, Radiance, bIncludeSpecular);
-}
-
-void CalculateSpotLight(inout FLightResult Result, FLightRenderParameters Info, float3 P, float3 N, float3 V, bool bIncludeSpecular)
-{
-    float3 ToLight = Info.Position - P;
-    float DistanceSquared = dot(ToLight, ToLight);
-    float RadiusFade = CalculateDistanceAttenuation(DistanceSquared, Info.Radius * Info.Radius);
-    if (RadiusFade <= 0.0f) return;
-    float3 L = ToLight / sqrt(max(DistanceSquared, 1.0e-6f));
-	float ConeCos = dot(-L, normalize(Info.Direction));
-	float ConeFade = CalculateConeAttenuation(ConeCos, Info.InnerConeCos, Info.OuterConeCos);
-	ConeFade = pow(ConeFade, max(Info.FalloffExponent, 0.0001f));
-
-	float3 Radiance = Info.Color * max(Info.Intensity, 0.0f) * ConeFade * RadiusFade;
-
-    AddLight(Result, N, V, L, Radiance, bIncludeSpecular);
-}
-
-FLightResult CalculateBaseLighting(float3 PixelPosition, float3 P, float ViewDepth, float3 N, float3 V, bool bIncludeSpecular)
-{
-    FLightResult Result;
-    Result.Diffuse = CalculateAmbientLight(Ambient);
-    Result.Specular = 0.0f;
-
-    [loop]
-    for (uint DirectionalIndex = 0; DirectionalIndex < LightCounts.z; ++DirectionalIndex)
-    {
-        FLightRenderParameters Light = SceneLights[LightOffsets.z + DirectionalIndex];
-        
-        float Shadow = GetLightShadow(Light, PixelPosition);
-            
-        FLightResult DirectionalResult = (FLightResult) 0;
-        CalculateDirectionalLight(DirectionalResult, Light, N, V, bIncludeSpecular);
-        DirectionalResult.Diffuse *= Shadow;
-        DirectionalResult.Specular *= Shadow;
-         
-        Result.Diffuse += DirectionalResult.Diffuse;
-        Result.Specular += DirectionalResult.Specular;
-    }
-    
-    return Result;
-}
-
-void AddAllLocalLights(inout FLightResult Result, float3 PixelPosition, float3 P, float3 N,
-    float3 V, bool bIncludeSpecular)
-{
-    [loop]
-    for (uint PointIndex = 0; PointIndex < LightCounts.x; ++PointIndex)
-    {
-        FLightRenderParameters Light = SceneLights[LightOffsets.x + PointIndex];
-
-        float Shadow = GetLightShadow(Light, PixelPosition);
-
-        FLightResult PointResult = (FLightResult) 0;
-        CalculatePointLight(PointResult, SceneLights[LightOffsets.x + PointIndex], P, N, V, bIncludeSpecular);
-         
-        Result.Diffuse += PointResult.Diffuse * Shadow;
-        Result.Specular += PointResult.Specular * Shadow;
-    }
-    [loop]
-    for (uint SpotIndex = 0; SpotIndex < LightCounts.y; ++SpotIndex)
-    {
-        FLightRenderParameters Light = SceneLights[LightOffsets.y + SpotIndex];
-        
-        float Shadow = GetLightShadow(Light, PixelPosition);
-            
-        FLightResult SpotResult = (FLightResult) 0;
-        CalculateSpotLight(SpotResult, Light, P, N, V, bIncludeSpecular);
-
-        Result.Diffuse += SpotResult.Diffuse * Shadow;
-        Result.Specular += SpotResult.Specular * Shadow;
-    }
-}
-
-FLightResult CalculateLighting(float3 PixelPosition, float3 P, float ViewDepth, float3 Normal, bool bIncludeSpecular)
-{
-    float3 N = normalize(Normal);
-    float3 ToCamera = CameraPosition.xyz - P;
-    float3 V = ToCamera * rsqrt(max(dot(ToCamera, ToCamera), 1.0e-8f));
-    FLightResult Result = CalculateBaseLighting(PixelPosition, P, ViewDepth, N, V, bIncludeSpecular);
-    AddAllLocalLights(Result, PixelPosition, P, N, V, bIncludeSpecular);
-    return Result;
-}
-
-// 타일 목록의 인덱스는 kim의 공유 SceneLights 안에서 종류별 시작 위치에 더한다.
-FLightResult CalculateTiledLighting(float3 PixelPosition, float3 P, float ViewDepth, float3 Normal, bool bIncludeSpecular)
-{
-    float3 N = normalize(Normal);
-    float3 ToCamera = CameraPosition.xyz - P;
-    float3 V = ToCamera * rsqrt(max(dot(ToCamera, ToCamera), 1.0e-8f));
-    FLightResult Result = CalculateBaseLighting(PixelPosition, P, ViewDepth, N, V, bIncludeSpecular);
-
-    if (GridMode == LIGHT_GRID_MODE_OFF)
-    {
-        // Off는 업로드된 전체 로컬 광원을 평가한다.
-        AddAllLocalLights(Result, PixelPosition, P, N, V, bIncludeSpecular);
-    }
-    else
-    {
-        // SV_POSITION.xy는 픽셀 위치, z는 현재 표면의 DeviceZ다.
-        uint CellIndex = GetLightGridCellIndex(uint2(PixelPosition.xy), PixelPosition.z);
-        uint4 Range = TileLightRanges[CellIndex];
-        bool UsePointList = Range.x != 0xffffffffu;
-        bool UseSpotList = Range.z != 0xffffffffu;
-        uint PointCount = UsePointList ? Range.y : LightCounts.x;
-        uint SpotCount = UseSpotList ? Range.w : LightCounts.y;
-
-        // 예약 실패한 종류만 전체 배열을 평가하는 기존 fallback을 유지한다.
-        [loop]
-        for (uint PointListIndex = 0; PointListIndex < PointCount; ++PointListIndex)
-        {
-            uint LightIndex = UsePointList ? TilePointIndices[Range.x + PointListIndex] : PointListIndex;
-            
-            FLightRenderParameters Light = SceneLights[LightOffsets.x + LightIndex];
-
-            float Shadow = GetLightShadow(Light, PixelPosition);
-            
-            FLightResult PointResult = (FLightResult) 0;
-            CalculatePointLight(PointResult, Light, P, N, V, bIncludeSpecular);
-         
-            Result.Diffuse += PointResult.Diffuse * Shadow;
-            Result.Specular += PointResult.Specular * Shadow;
-        }
-
-        [loop]
-        for (uint SpotListIndex = 0; SpotListIndex < SpotCount; ++SpotListIndex)
-        {
-            uint LightIndex = UseSpotList ? TileSpotIndices[Range.z + SpotListIndex] : SpotListIndex;
-            
-            FLightRenderParameters Light = SceneLights[LightOffsets.y + LightIndex];
-            
-            float Shadow = GetLightShadow(Light, PixelPosition);
-            
-            FLightResult SpotResult = (FLightResult) 0;
-            CalculateSpotLight(SpotResult, Light, P, N, V, bIncludeSpecular);
-            
-            Result.Diffuse += SpotResult.Diffuse * Shadow;
-            Result.Specular += SpotResult.Specular * Shadow;
-        }
-    }
-    return Result;
-}
-
-#endif
 
 
 // Week11 Unreal 스타일 본 가중치 히트맵 그라디언트 (0: 마젠타 -> 파랑 -> 하늘 -> 초록 -> 노랑 -> 빨강)
@@ -381,7 +143,7 @@ VS_OUT Uber_VS(FVertexFactoryInput Input)
     Output.VertexSpecular = 0.0f;
     if (ShadowFlags.w < 0.5f)
     {
-        FLightResult Lit = CalculateLighting(float3(0.0f, 0.0f, 0.0f), WorldPosition.xyz, ViewPosition.x, N, true);
+        FLightResult Lit = CalculateLighting(float3(0.0f, 0.0f, 0.0f), WorldPosition.xyz, ViewPosition.x, N, SpecularColorShininess, true);
         Output.VertexDiffuse = Lit.Diffuse;
         Output.VertexSpecular = Lit.Specular;
     }
@@ -446,10 +208,10 @@ FUberOutput Uber_PS(VS_OUT Input)
     Specular = Input.VertexSpecular;
 #elif LIGHTING_MODEL_LAMBERT
     // 픽셀 위치와 깊이를 함께 전달한다.
-    Diffuse = CalculateTiledLighting(Input.Position.xyz, Input.WorldPosition, Input.ViewDepth, ShadingNormal, false).Diffuse;
+    Diffuse = CalculateTiledLighting(Input.Position.xyz, Input.WorldPosition, Input.ViewDepth, ShadingNormal, SpecularColorShininess, false).Diffuse;
 #elif LIGHTING_MODEL_PHONG
     // 같은 목록 선택 경로에서 기존 Blinn-Phong 조명을 계산한다.
-    FLightResult Lit = CalculateTiledLighting(Input.Position.xyz, Input.WorldPosition, Input.ViewDepth, ShadingNormal, true);
+    FLightResult Lit = CalculateTiledLighting(Input.Position.xyz, Input.WorldPosition, Input.ViewDepth, ShadingNormal, SpecularColorShininess, true);
     Diffuse = Lit.Diffuse;
     Specular = Lit.Specular;
 #elif LIGHTING_MODEL_UNLIT

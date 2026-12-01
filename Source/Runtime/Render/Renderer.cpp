@@ -30,7 +30,7 @@ bool FRenderer::Init()
 	bUsePerObjectSlots = RenderCommand::SupportsConstantBufferOffsets();
 	ObjectCB = RenderCommand::CreateConstantBuffer(sizeof(FForwardObjectConstants));
 	ViewCB = RenderCommand::CreateConstantBuffer(sizeof(FMatrix));
-	MaterialCB = RenderCommand::CreateConstantBuffer(sizeof(FForwardMaterialConstants));
+	MaterialCB = RenderCommand::CreateConstantBuffer(FMeshDrawBatch::MaterialDataCapacity);
 	if (!ObjectCB || !ViewCB || !MaterialCB)
 		return false;
 	return true;
@@ -51,11 +51,11 @@ void FRenderer::BindBatch(const FMeshDrawBatch& Batch)
 
 	if (Batch.bBindViewConstants)
 		RenderCommand::BindConstantBuffer(0, ViewCB.get(), EShaderBindFlagBits::Vertex);
-	for (int32 Index = 0; Index < Batch.Textures.Num(); ++Index)
-		RenderCommand::BindShaderResource(Index, Batch.Textures[Index].Texture,
-		                                  Batch.Textures[Index].Stages);
+	for (const auto& Binding : Batch.Textures)
+		RenderCommand::BindShaderResource(Binding.Slot, Binding.Texture, Binding.Stages);
 
-	RenderCommand::BindSamplerState(0, Batch.Sampler, Batch.SamplerStages);
+	for (uint32 Index = 0; Index < Batch.SamplerCount; ++Index)
+		RenderCommand::BindSamplerState(Index, Batch.Samplers[Index], Batch.SamplerStages);
 
 	if (Batch.MaterialDataSize)
 	{
@@ -81,17 +81,24 @@ void FRenderer::BindObject(const FMeshDrawBatch& Batch, const FMeshDrawBatch::FI
 
 void FRenderer::DrawMeshes(std::span<const FMeshDrawBatch> Batches)
 {
-	uint32 PreviousTextureCount = 0;
+	const FMeshDrawBatch* PreviousBatch = nullptr;
 	for (const FMeshDrawBatch& Batch : Batches)
 	{
+		if (PreviousBatch)
+		{
+			// 다음 배치의 정점 팩터리가 슬롯을 채우기 전에 이전 텍스처를 비운다.
+			for (const auto& Previous : PreviousBatch->Textures)
+			{
+				const auto Next = std::find_if(Batch.Textures.begin(), Batch.Textures.end(),
+				                              [&Previous](const auto& Binding) { return Binding.Slot == Previous.Slot; });
+				const EShaderBindFlagBits NextStages = Next != Batch.Textures.end() ? Next->Stages : EShaderBindFlagBits::None;
+				const EShaderBindFlagBits StaleStages = Previous.Stages & ~NextStages;
+				if (StaleStages != EShaderBindFlagBits::None)
+					RenderCommand::UnbindShaderResources(Previous.Slot, 1, StaleStages);
+			}
+		}
 		BindBatch(Batch);
-		const uint32 TextureCount = static_cast<uint32>(Batch.Textures.Num());
-		if (PreviousTextureCount > TextureCount)
-			RenderCommand::UnbindShaderResources(TextureCount,
-			                                     PreviousTextureCount - TextureCount,
-			                                     EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel);
-
-		PreviousTextureCount = TextureCount;
+		PreviousBatch = &Batch;
 		for (const FMeshDrawBatch::FItem& Item : Batch.Items)
 		{
 			BindObject(Batch, Item);
@@ -100,6 +107,11 @@ void FRenderer::DrawMeshes(std::span<const FMeshDrawBatch> Batches)
 			else
 				RenderCommand::DrawIndexed(Item.IndexCount, Item.StartIndex);
 		}
+	}
+	if (PreviousBatch)
+	{
+		for (const auto& Binding : PreviousBatch->Textures)
+			RenderCommand::UnbindShaderResources(Binding.Slot, 1, Binding.Stages);
 	}
 }
 

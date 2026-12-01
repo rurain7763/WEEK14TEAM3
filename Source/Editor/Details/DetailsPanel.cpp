@@ -44,6 +44,7 @@
 #include "Asset/AssetManager.h"
 #include "Asset/AssetUtils.h"
 #include "Render/Material.h"
+#include "Render/RenderCommand.h"
 #include "Render/Texture2D.h"
 #include "Render/SkeletalMesh.h"
 #include "Text/Font.h"
@@ -2112,8 +2113,201 @@ namespace
 		return true;
 	}
 
+	// SplatMap 슬롯에서 원본을 지정하거나 현재 가중치를 PNG로 내보낸다.
+	bool DrawLandscapeSplatMap(ALandscapeActor& Landscape, int32 MapIndex)
+	{
+		ImGui::PushID(MapIndex);
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		const int32 FirstLayer = MapIndex * ALandscapeActor::ChannelsPerWeightmap;
+		const FString Label = std::format("Splat Map {} (Layers {}-{})", MapIndex + 1, FirstLayer,
+		                                 FirstLayer + ALandscapeActor::ChannelsPerWeightmap - 1);
+		DrawPropertyGridLabel(Label.c_str());
+		ImGui::TableSetColumnIndex(1);
+
+		UTexture2D* Texture = nullptr;
+		if (ImGui::Button("Import PNG..."))
+			Texture = FEditorFileUtils::ImportSplatMap();
+		if (ImGui::Button("Create Default"))
+			Texture = FEditorFileUtils::CreateDefaultSplatMap();
+		if (Texture)
+			Landscape.SetSplatMap(MapIndex, Texture);
+
+		const UTexture2D* Rendered = Landscape.GetRenderedSplatMap(MapIndex);
+		const FTexture2D* Resource = Rendered ? Rendered->GetResource() : nullptr;
+		ImGui::BeginDisabled(!Resource || Resource->GetFormat() != DXGI_FORMAT_R8G8B8A8_UNORM);
+		if (ImGui::Button("Export PNG..."))
+			FEditorFileUtils::ExportSplatMap(Landscape.ReadSplatMapImage(MapIndex), MapIndex);
+		ImGui::EndDisabled();
+
+		const bool bPicked = DrawTexturePicker(Landscape.GetSplatMap(MapIndex), "##SplatMap",
+		                                      [&Landscape, MapIndex](UTexture2D* Picked) { Landscape.SetSplatMap(MapIndex, Picked); });
+		ImGui::PopID();
+		return Texture != nullptr || bPicked;
+	}
+
+	// 이름으로 가중치를 미리 볼 레이어를 고르거나 미리보기를 끈다.
+	void DrawLandscapeWeightDebug(ALandscapeActor& Landscape)
+	{
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		DrawPropertyGridLabel("Weight Preview");
+		ImGui::TableSetColumnIndex(1);
+		ImGui::SetNextItemWidth(-1.0f);
+
+		const int32 SelectedIndex = Landscape.GetWeightDebugLayerIndex();
+		const char* Preview = SelectedIndex == INDEX_NONE ? "Off" : Landscape.GetLayer(SelectedIndex).Name.c_str();
+		if (ImGui::BeginCombo("##WeightPreview", Preview))
+		{
+			if (ImGui::Selectable("Off", SelectedIndex == INDEX_NONE))
+				Landscape.SetWeightDebugLayerIndex(INDEX_NONE);
+
+			for (int32 LayerIndex = 0; LayerIndex < ALandscapeActor::MaxLayerCount; ++LayerIndex)
+			{
+				ImGui::PushID(LayerIndex);
+				const FString Label = std::format("{} [{}]", Landscape.GetLayer(LayerIndex).Name, LayerIndex);
+				if (ImGui::Selectable(Label.c_str(), SelectedIndex == LayerIndex))
+					Landscape.SetWeightDebugLayerIndex(LayerIndex);
+				ImGui::PopID();
+			}
+			ImGui::EndCombo();
+		}
+	}
+
+	// 뷰포트에서 칠할 레이어와 브러시 반경 및 강도를 편집한다.
+	void DrawLandscapePaint(ALandscapeActor& Landscape, FLandscapePaintSettings& Paint)
+	{
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		DrawPropertyGridLabel("Paint");
+		ImGui::TableSetColumnIndex(1);
+		ImGui::BeginDisabled(!Landscape.HasHeightMap());
+		ImGui::Checkbox("##LandscapePaint", &Paint.bEnabled);
+		ImGui::EndDisabled();
+		if (!Paint.bEnabled)
+			return;
+
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		DrawPropertyGridLabel("Paint Layer");
+		ImGui::TableSetColumnIndex(1);
+		ImGui::SetNextItemWidth(-1.f);
+		if (ImGui::BeginCombo("##PaintLayer", Landscape.GetLayer(Paint.LayerIndex).Name.c_str()))
+		{
+			for (int32 Index = 0; Index < ALandscapeActor::MaxLayerCount; ++Index)
+			{
+				ImGui::PushID(Index);
+				const FString Label = std::format("{} [{}]", Landscape.GetLayer(Index).Name, Index);
+				if (ImGui::Selectable(Label.c_str(), Paint.LayerIndex == Index))
+					Paint.LayerIndex = Index;
+				ImGui::PopID();
+			}
+			ImGui::EndCombo();
+		}
+		if (!Landscape.CanPaintLayer(Paint.LayerIndex))
+		{
+			const int32 MapIndex = Paint.LayerIndex / ALandscapeActor::ChannelsPerWeightmap;
+			if (!Landscape.GetSplatMap(MapIndex))
+				ImGui::TextWrapped("Assign an RGBA8 texture to Splat Map %d.", MapIndex + 1);
+			else
+				ImGui::TextWrapped("Paint requires RGBA8 textures in all assigned Splat Maps.");
+		}
+
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		DrawPropertyGridLabel("Brush Radius");
+		ImGui::TableSetColumnIndex(1);
+		ImGui::SetNextItemWidth(-1.f);
+		ImGui::DragFloat("##BrushRadius", &Paint.RadiusMeters, 0.05f, 0.01f, 500.f, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		DrawPropertyGridLabel("Brush Strength");
+		ImGui::TableSetColumnIndex(1);
+		ImGui::SetNextItemWidth(-1.f);
+		ImGui::SliderFloat("##BrushStrength", &Paint.Strength, 0.01f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::TextWrapped("Drag to paint. Shift + drag to erase.");
+	}
+
+	// RGBA 채널마다 레이어 이름, 알베도, 노멀맵, 타일 스케일을 편집한다.
+	bool DrawLandscapeLayers(ALandscapeActor& Landscape)
+	{
+		constexpr char Channels[] = "RGBA";
+		bool bChanged = false;
+		for (int32 LayerIndex = 0; LayerIndex < ALandscapeActor::MaxLayerCount; ++LayerIndex)
+		{
+			ImGui::PushID(LayerIndex);
+			ImGui::TableNextRow();
+			ImGui::TableSetColumnIndex(0);
+			ImGui::AlignTextToFramePadding();
+			const ImGuiTreeNodeFlags Flags = ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth;
+			const FString Label = std::format("Layer {} ({})", LayerIndex,
+			                                 Channels[LayerIndex % ALandscapeActor::ChannelsPerWeightmap]);
+			if (ImGui::TreeNodeEx(Label.c_str(), Flags))
+			{
+				const FLandscapeLayer& Layer = Landscape.GetLayer(LayerIndex);
+				++GStructIndentLevel;
+
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				DrawPropertyGridLabel("Name");
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1.0f);
+				char Name[256]{};
+				strncpy_s(Name, Layer.Name.c_str(), sizeof(Name) - 1);
+				if (ImGui::InputText("##Name", Name, sizeof(Name)))
+				{
+					Landscape.SetLayerName(LayerIndex, Name);
+					bChanged = true;
+				}
+
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				DrawPropertyGridLabel("Albedo");
+				ImGui::TableSetColumnIndex(1);
+				ImGui::PushID("Albedo");
+				bChanged |= DrawTexturePicker(Layer.AlbedoTexture, "##Texture",
+				                              [&Landscape, LayerIndex](UTexture2D* Picked) { Landscape.SetLayerAlbedo(LayerIndex, Picked); });
+				ImGui::PopID();
+
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				DrawPropertyGridLabel("Normal");
+				ImGui::TableSetColumnIndex(1);
+				ImGui::PushID("Normal");
+				bChanged |= DrawTexturePicker(Layer.NormalTexture, "##Texture",
+				                              [&Landscape, LayerIndex](UTexture2D* Picked) { Landscape.SetLayerNormal(LayerIndex, Picked); });
+				ImGui::PopID();
+
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				DrawPropertyGridLabel("Tile Scale");
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1.0f);
+				float TileScale = Layer.TileScale;
+				if (ImGui::DragFloat("##TileScale", &TileScale, 0.001f, 0.f, 0.f, "%.4f"))
+				{
+					Landscape.SetLayerTileScale(LayerIndex, TileScale);
+					bChanged = true;
+				}
+
+				--GStructIndentLevel;
+			}
+			ImGui::PopID();
+		}
+		return bChanged;
+	}
+
+	enum class ELandscapeHeightMapImport
+	{
+		None,
+		TestRaw,
+		Png,
+	};
+
 	// 클래스 계층을 따라 올라가며 각 단계의 프로퍼티를 표시
-	bool DrawProperties(UObject* Object, ImFont* CustomFont, bool* bImportTestHeightMap = nullptr)
+	bool DrawProperties(UObject* Object, ImFont* CustomFont, ELandscapeHeightMapImport* HeightMapImport = nullptr,
+	                    FLandscapePaintSettings* LandscapePaint = nullptr, const FTexture2D* HeightMapPreview = nullptr)
 	{
 		if (!Object)
 		{
@@ -2121,7 +2315,7 @@ namespace
 		}
 
 		bool bChanged = false;
-		const auto* Landscape = bImportTestHeightMap ? Cast<ALandscapeActor>(Object) : nullptr;
+		auto* Landscape = HeightMapImport ? Cast<ALandscapeActor>(Object) : nullptr;
 
 		TArray<UClass*> ClassChain;
 		for (UClass* Class = Object->GetClass(); Class; Class = Class->Super)
@@ -2133,7 +2327,7 @@ namespace
 		for (auto It = ClassChain.rbegin(); It != ClassChain.rend(); ++It)
 		{
 			UClass* Class = *It;
-			const bool bDrawLandscapeImport = Landscape && Class == ALandscapeActor::StaticClass();
+			const bool bDrawLandscapeSettings = Landscape && Class == ALandscapeActor::StaticClass();
 
 			// 노출할 프로퍼티가 하나도 없으면 헤더도 그리지 않는다
 			bool bHasVisibleProperty = false;
@@ -2145,7 +2339,7 @@ namespace
 					break;
 				}
 			}
-			if (!bHasVisibleProperty && !bDrawLandscapeImport)
+			if (!bHasVisibleProperty && !bDrawLandscapeSettings)
 			{
 				continue;
 			}
@@ -2169,18 +2363,38 @@ namespace
 						if (bReadOnly)
 							ImGui::EndDisabled();
 					}
-					if (bDrawLandscapeImport)
+					if (bDrawLandscapeSettings)
 					{
 						ImGui::TableNextRow();
 						ImGui::TableSetColumnIndex(0);
 						DrawPropertyGridLabel("Heightmap");
 						ImGui::TableSetColumnIndex(1);
+						if (ImGui::Button("Import PNG...##HeightMap"))
+							*HeightMapImport = ELandscapeHeightMapImport::Png;
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("Import a 16-bit PNG whose width and height are (64 * N + 1).");
 						const bool bHasHeightMap = !Landscape->GetHeightMap().IsEmpty();
 						ImGui::BeginDisabled(bHasHeightMap);
-						*bImportTestHeightMap = ImGui::Button("Import Test RAW");
+						if (ImGui::Button("Import Test RAW"))
+							*HeightMapImport = ELandscapeHeightMapImport::TestRaw;
 						ImGui::EndDisabled();
 						if (bHasHeightMap && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 							ImGui::SetTooltip("Test import is available before height data is loaded.");
+						if (HeightMapPreview && HeightMapPreview->GetSRV())
+						{
+							const float Width = static_cast<float>(HeightMapPreview->GetWidth());
+							const float Height = static_cast<float>(HeightMapPreview->GetHeight());
+							const float MaxSide = FMath::Min(EditorStyle::Scale(96.f), ImGui::GetContentRegionAvail().x);
+							const float Scale = FMath::Max(1.f, MaxSide) / FMath::Max(Width, Height);
+							ImGui::Image((ImTextureID)HeightMapPreview->GetSRV(), {Width * Scale, Height * Scale});
+							ImGui::Text("%d x %d", Landscape->GetHeightMapWidth(), Landscape->GetHeightMapHeight());
+						}
+						for (int32 MapIndex = 0; MapIndex < ALandscapeActor::WeightmapCount; ++MapIndex)
+							bChanged |= DrawLandscapeSplatMap(*Landscape, MapIndex);
+						DrawLandscapeWeightDebug(*Landscape);
+						if (LandscapePaint)
+							DrawLandscapePaint(*Landscape, *LandscapePaint);
+						bChanged |= DrawLandscapeLayers(*Landscape);
 					}
 					EndPropertyGridTable();
 				}
@@ -3770,6 +3984,61 @@ void FDetailsPanel::Tick(float DeltaTime)
 {
 }
 
+// 선택한 지형의 16비트 높이 샘플로 패널용 회색조 썸네일을 만든다.
+void FDetailsPanel::UpdateHeightMapPreview(const ALandscapeActor* Landscape)
+{
+	const uint32 ActorId = Landscape ? Landscape->GetUUID() : 0;
+	if (!bHeightMapPreviewDirty && ActorId == HeightMapPreviewActorId)
+		return;
+
+	bHeightMapPreviewDirty = false;
+	HeightMapPreviewActorId = ActorId;
+	HeightMapPreview.reset();
+	if (!Landscape)
+		return;
+
+	const int32 Width = Landscape->GetHeightMapWidth();
+	const int32 Height = Landscape->GetHeightMapHeight();
+	const TArray<uint16>& Samples = Landscape->GetHeightMap();
+	if (Width < 1 || Height < 1 || static_cast<int64>(Width) * Height != Samples.Num())
+		return;
+
+	constexpr int32 MaxPreviewSide = 192;
+	const int32 LongestSide = FMath::Max(Width, Height);
+	const int32 PreviewWidth = LongestSide <= MaxPreviewSide ? Width :
+	                          FMath::Max(1, static_cast<int32>(static_cast<int64>(Width) * MaxPreviewSide / LongestSide));
+	const int32 PreviewHeight = LongestSide <= MaxPreviewSide ? Height :
+	                           FMath::Max(1, static_cast<int32>(static_cast<int64>(Height) * MaxPreviewSide / LongestSide));
+	const auto [Minimum, Maximum] = std::minmax_element(Samples.begin(), Samples.end());
+	const int32 Range = *Maximum - *Minimum;
+	TArray<uint32> Pixels;
+	Pixels.SetNum(PreviewWidth * PreviewHeight);
+	for (int32 Y = 0; Y < PreviewHeight; ++Y)
+	{
+		const int32 Row = static_cast<int64>(2 * Y + 1) * Height / (2 * PreviewHeight);
+		for (int32 X = 0; X < PreviewWidth; ++X)
+		{
+			const int32 Column = static_cast<int64>(2 * X + 1) * Width / (2 * PreviewWidth);
+			// 원본 높이 범위가 좁아도 썸네일에서 밝기 차이를 볼 수 있게 한다.
+			const uint32 Gray = Range > 0 ? (Samples[Row * Width + Column] - *Minimum) * 255 / Range : 128;
+			Pixels[Y * PreviewWidth + X] = 0xFF000000u | Gray | (Gray << 8) | (Gray << 16);
+		}
+	}
+
+	FTextureDesc Desc{};
+	Desc.Width = PreviewWidth;
+	Desc.Height = PreviewHeight;
+	Desc.Format = ETextureFormat::R8G8B8A8_UNorm;
+	Desc.Usage = ETextureUsage::Immutable;
+	HeightMapPreview = RenderCommand::CreateTexture2D(Desc, Pixels.GetData());
+}
+
+// Paint 모드가 켜진 단일 지형 선택을 반환한다.
+ALandscapeActor* FDetailsPanel::GetLandscapePaintTarget() const
+{
+	return LandscapePaint.bEnabled && TargetActors.Num() == 1 ? Cast<ALandscapeActor>(TargetActor) : nullptr;
+}
+
 const ULightComponent* FDetailsPanel::GetSelectedLight() const
 {
 	UActorComponent* Component = TargetComponent;
@@ -4091,8 +4360,9 @@ void FDetailsPanel::OnRender()
 		UActorComponent* SelectCandidateComponent = TargetComponent;
 
 		DrawActorHeader(TargetActor, TargetComponent, UndoHistory);
-		auto* LandscapeTestActor = Cast<ALandscapeActor>(TargetActor);
-		bool bImportTestHeightMap = false;
+		auto* Landscape = Cast<ALandscapeActor>(TargetActor);
+		UpdateHeightMapPreview(Landscape);
+		ELandscapeHeightMapImport HeightMapImport = ELandscapeHeightMapImport::None;
 		DrawCompoenetList(TargetActor, TargetComponent);
 		ImGui::Separator();
 
@@ -4125,7 +4395,7 @@ void FDetailsPanel::OnRender()
 
 		// 액터 -> 컴포넌트 순으로, 클래스별 프로퍼티 표시
 		ImGui::PushID(TargetActor);
-		DrawProperties(TargetActor, CustomFont, &bImportTestHeightMap);
+		DrawProperties(TargetActor, CustomFont, &HeightMapImport, &LandscapePaint, HeightMapPreview.get());
 		ImGui::PopID();
 
 		if (TargetComponent)
@@ -4237,35 +4507,36 @@ void FDetailsPanel::OnRender()
 			PendingDeleteComponent = nullptr;
 		}
 
-		if (LandscapeTestActor && bImportTestHeightMap)
+		if (Landscape && HeightMapImport != ELandscapeHeightMapImport::None)
 		{
-			const std::filesystem::path Fixture = "TestData/Terrain257x257_Centi_LE16.raw";
-			std::error_code FileError;
-			const auto FileSize = std::filesystem::file_size(FPaths::EngineDir() / Fixture, FileError);
-			if (!FileError && FileSize == 257 * 257 * sizeof(uint16))
+			const bool bImportPng = HeightMapImport == ELandscapeHeightMapImport::Png;
+			const fs::path Path = bImportPng
+			    ? FEditorFileUtils::OpenPngFileDialog(L"Import Heightmap PNG")
+			    : fs::path("TestData/Terrain257x257_Centi_LE16.raw");
+			if (!Path.empty())
 			{
-				// Clear serialized test chunks before the fixture import creates replacements.
+				// 기존 청크가 삭제되기 전에 에디터가 가진 선택 포인터를 비운다.
+				UActorComponent* PreviousSelection = TargetComponent;
 				SelectComponent(nullptr);
 				if (FOutline* Outline = GEditor ? GEditor->GetOutline() : nullptr)
 					Outline->SetTarget(nullptr);
-				const auto PreviousComponents = LandscapeTestActor->GetComponents();
-				for (UActorComponent* Component : PreviousComponents)
+
+				const bool bImported = bImportPng ? Landscape->ImportHeightMapPng(Path) : Landscape->Import(Path);
+				if (bImported)
 				{
-					if (Cast<ULandscapeComponent>(Component))
-						LandscapeTestActor->DestroyComponent(Component);
+					// ImGui가 현재 프레임의 이전 썸네일을 다 쓴 다음 교체한다.
+					bHeightMapPreviewDirty = true;
+					Landscape->RegisterAllComponents();
+					SelectComponent(Landscape->GetRootComponent());
 				}
-				LandscapeTestActor->Import(Fixture);
-				for (UActorComponent* Component : LandscapeTestActor->GetComponents())
+				else
 				{
-					if (auto* Chunk = Cast<ULandscapeComponent>(Component))
-						Chunk->SetupAttachment(LandscapeTestActor->GetRootComponent(), EAttachmentRule::KeepWorld);
+					SelectComponent(PreviousSelection);
+					if (bImportPng)
+						MessageBoxW(GetActiveWindow(), L"Could not import the selected PNG. Use a PNG sized (64 * N + 1) x (64 * M + 1).", L"Import Heightmap PNG", MB_OK | MB_ICONERROR);
+					else
+						KRS_LOG(Warning, "Cannot import landscape test RAW: missing file or unexpected size");
 				}
-				LandscapeTestActor->RegisterAllComponents();
-				SelectComponent(LandscapeTestActor->GetRootComponent());
-			}
-			else
-			{
-				KRS_LOG(Warning, "Cannot import landscape test RAW: missing file or unexpected size");
 			}
 		}
 	}
@@ -4669,6 +4940,9 @@ void FDetailsPanel::OnActorDestroyed(AActor* Actor)
 		TargetComponent = TargetActor ? TargetActor->GetRootComponent() : nullptr;
 	}
 }
+
+// 디테일 패널의 초기 상태를 만든다.
+FDetailsPanel::FDetailsPanel() = default;
 
 FDetailsPanel::~FDetailsPanel()
 {

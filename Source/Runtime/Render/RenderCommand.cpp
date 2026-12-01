@@ -74,6 +74,17 @@ TUniquePtr<FTexture2D> RenderCommand::CreateTexture2D(const FTextureDesc& Desc, 
 	return RenderDevice->CreateTexture2D(D3DDesc, Image);
 }
 
+// 텍스처의 첫 번째 밉에서 지정한 영역을 덮어쓰고 필요한 경우 하위 밉을 갱신한다.
+void RenderCommand::UpdateTexture2DRegion(FTexture2D& Texture, uint32 X, uint32 Y, uint32 Width, uint32 Height,
+                                          const void* Data, uint32 RowPitch, bool bGenerateMips)
+{
+	const D3D11_BOX Region{X, Y, 0, X + Width, Y + Height, 1};
+	ID3D11DeviceContext* Context = RenderDevice->GetContext();
+	Context->UpdateSubresource(Texture.GetRawPtr(), 0, &Region, Data, RowPitch, 0);
+	if (bGenerateMips)
+		Context->GenerateMips(Texture.GetSRV());
+}
+
 TUniquePtr<FTexture2DArray> RenderCommand::CreateTexture2DArray(const FTextureDesc& Desc, const void* InitialData)
 {
 	assert(RenderDevice);

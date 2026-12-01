@@ -41,6 +41,17 @@ struct FBox
 		Max.Z = std::max(Max.Z, Other.Max.Z);
 	}
 
+	void Expand(const FVector& Point)
+	{
+		Min.X = std::min(Min.X, Point.X);
+		Min.Y = std::min(Min.Y, Point.Y);
+		Min.Z = std::min(Min.Z, Point.Z);
+
+		Max.X = std::max(Max.X, Point.X);
+		Max.Y = std::max(Max.Y, Point.Y);
+		Max.Z = std::max(Max.Z, Point.Z);
+	}
+
 	FVector GetCenter() const
 	{
 		return (Max + Min) * 0.5f;
@@ -49,5 +60,21 @@ struct FBox
 	FVector GetHalfExtent() const
 	{
 		return (Max - Min) * 0.5f;
+	}
+
+	inline FVector GetClosestPointTo(const FVector& Point) const
+	{
+		return FVector(
+		    FMath ::Clamp(Point.X, Min.X, Max.X),
+		    FMath ::Clamp(Point.Y, Min.Y, Max.Y),
+		    FMath ::Clamp(Point.Z, Min.Z, Max.Z)
+		);
+	}
+
+	inline bool IsInside(const FVector& Point) const
+	{
+		return (Point.X >= Min.X && Point.X <= Max.X) &&
+		       (Point.Y >= Min.Y && Point.Y <= Max.Y) &&
+		       (Point.Z >= Min.Z && Point.Z <= Max.Z);
 	}
 };

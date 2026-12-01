@@ -138,6 +138,7 @@ void FLevelEditorViewportClient::Draw(FRenderer* Renderer)
 		EngineShowFlags.SpotShadowMapSize = S.GetSpotShadowMapSize();
 		EngineShowFlags.bGammaCorrection = S.bGammaCorrection;
 		EngineShowFlags.DisplayGamma = S.DisplayGamma;
+		EngineShowFlags.ExposureCompensation = S.ExposureCompensation;
 		EngineShowFlags.bShowVignette = S.bShowVignette;
 		EngineShowFlags.bShowCameraOverlay = S.bShowCameraOverlay;
 		EngineShowFlags.bShowSkeletalMesh = S.bShowSkeletalMesh;
@@ -303,7 +304,7 @@ void FLevelEditorViewportClient::Draw(const FSceneView* View, FScenePassCallback
 		{
 			Outline->Render(&SceneView, ViewportSetting);
 		};
-	if (bIsActiveViewport && Gizmo->GetTarget())
+	if (bIsActiveViewport && Gizmo->GetTarget() && !GEditor->IsLandscapePaintMode())
 		Callbacks.Overlays.EditorGizmo = [&SceneView, Gizmo]
 		{
 			Gizmo->Render(&SceneView);
