@@ -1,5 +1,6 @@
 #include "EnginePCH.h"
 #include "Engine.h"
+#include "UObject/CoreUObjectDelegates.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/GameSettings.h"
@@ -273,6 +274,12 @@ void UEngine::BrowseToDefaultMap(FWorldContext& Context)
 
 bool UEngine::LoadMap(FWorldContext& Context, const FURL& URL, FString& Error)
 {
+	struct FPostLoadMapCaller
+	{
+		UWorld* LoadedWorld = nullptr;
+		~FPostLoadMapCaller() { FCoreUObjectDelegates::PostLoadMapWithWorld.Broadcast(LoadedWorld); }
+	} PostLoadMapCaller;
+	FCoreUObjectDelegates::PreLoadMapWithContext.Broadcast(Context, URL.Map);
 	if (UWorld* OldWorld = Context.World())
 	{
 		PreLoadMap(Context);
@@ -324,6 +331,7 @@ bool UEngine::LoadMap(FWorldContext& Context, const FURL& URL, FString& Error)
 		{
 			NewWorld->BeginPlay();
 			PostLoadMap(Context);
+			PostLoadMapCaller.LoadedWorld = NewWorld;
 			KRS_LOG(Info, "Map loaded: {}", MapPath);
 			return true;
 		}

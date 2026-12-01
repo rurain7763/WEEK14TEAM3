@@ -26,6 +26,7 @@ struct FGameSettings
 	uint32 Height = 900;
 	bool bBorderless = false;
 	bool bVSync = true;
+	FString LoadingScreenImage = "Engine/Splash/KurisuSplash.png";
 
 	FSceneRenderOptions RenderOptions;
 

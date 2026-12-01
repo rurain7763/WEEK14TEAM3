@@ -5,6 +5,7 @@
 #include "ShapeComponent.generated.h"
 
 class FLineBatcher;
+struct FKAggregateGeom;
 
 // World의 모든 도형을 그린다. Selected가 있으면 bDrawOnlyIfSelected인 도형은 그 액터 것만
 void DrawCollisionShapes(UWorld* World, FLineBatcher* LineBatcher, const AActor* Selected);
@@ -34,11 +35,10 @@ public:
 	// UE UShapeComponent::ShapeBodySetup. 컴포넌트마다 하나인 일시 BodySetup으로, 저장하지 않는다.
 	// 도형 크기는 월드 스케일을 반영해 굽고(GetScaled*), 바디 Transform에는 스케일을 넣지 않는다.
 	virtual UBodySetup* GetBodySetup() const override;
+	virtual void GetCollisionGeometry(FKAggregateGeom& Geometry, const FVector& Scale) const {}
 	virtual void PostEditChangeProperty(const FProperty& Property) override;
 
 protected:
-	// 자식이 이 도형 하나를 Setup.AggGeom에 채운다. 크기는 월드 스케일이 반영된 값.
-	virtual void UpdateBodySetup(UBodySetup& Setup) const {}
 	// 도형 크기를 바꾸는 속성인지. 바뀌면 바디를 다시 만든다.
 	virtual bool IsShapeSizeProperty(const FString& Name) const { return false; }
 	virtual FTransform GetPhysicsBodyTransform() const override;

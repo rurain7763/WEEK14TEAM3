@@ -22,7 +22,7 @@ UBodySetup* UShapeComponent::GetBodySetup() const
 		return nullptr;
 	// 도형 하나뿐이라 매번 현재 크기로 다시 채운다. 실행 중인 바디는 생성 시점 형상을 유지한다.
 	ShapeBodySetup->AggGeom.EmptyElements();
-	UpdateBodySetup(*ShapeBodySetup);
+	GetCollisionGeometry(ShapeBodySetup->AggGeom, GetWorldScale3D());
 	return ShapeBodySetup;
 }
 

@@ -19,6 +19,7 @@
 namespace
 {
 	constexpr const char* GameConfigPath = "Config/DefaultGame.ini";
+	constexpr const char* DefaultSplashImage = "Engine/Splash/KurisuSplash.png";
 }
 
 FEngineConfig UGameEngine::GetConfig() const
@@ -35,7 +36,7 @@ FEngineConfig UGameEngine::GetConfig() const
 	Desc.bCreateDepthBuffer = false;
 	// Escape is delivered to game logic; the runtime does not bind it to exit.
 	Desc.bExitOnEscape = false;
-	Desc.SplashImage = "Engine/Splash/KurisuSplash.png";
+	Desc.SplashImage = DefaultSplashImage;
 	return Desc;
 }
 
@@ -49,6 +50,8 @@ bool UGameEngine::Init()
 
 	UIRenderer = MakeUnique<FUIRenderer>();
 	UIRenderer->Init();
+	MoviePlayer.SetupLoadingScreen({Settings.LoadingScreenImage});
+	MoviePlayer.Initialize();
 
 	UGameInstance* GameInstance = NewObject<UGameInstance>(this);
 	if (!GameInstance)
@@ -195,6 +198,7 @@ void UGameEngine::RedrawViewports(FGameViewportClient& Viewport)
 // UObject 일괄 삭제와 Device 해제 전에 월드와 GPU 자원을 먼저 정리한다.
 void UGameEngine::PreExit()
 {
+	MoviePlayer.Shutdown();
 	if (FWorldContext* Context = GetWorldContextFromType(EWorldType::Game))
 		ShutdownWorld(*Context, EEndPlayReason::Quit);
 	UIRenderer.reset();

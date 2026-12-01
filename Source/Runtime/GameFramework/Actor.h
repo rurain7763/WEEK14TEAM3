@@ -14,6 +14,16 @@ class UWorld;
 class ULevel;
 struct FMinimalViewInfo;
 
+UENUM()
+enum class ESpawnActorCollisionHandlingMethod : uint8
+{
+	Undefined,
+	AlwaysSpawn,
+	AdjustIfPossibleButAlwaysSpawn,
+	AdjustIfPossibleButDontSpawnIfColliding,
+	DontSpawnIfColliding,
+};
+
 UCLASS()
 class AActor : public UObject
 {
@@ -21,6 +31,9 @@ class AActor : public UObject
 public:
 	AActor();
 	virtual ~AActor();
+
+	UPROPERTY(EditAnywhere)
+	ESpawnActorCollisionHandlingMethod SpawnCollisionHandlingMethod = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 	virtual void BeginPlay(); // xx World->AddPrimitive 책임이동 필요
 	bool HasActorBegunPlay() const { return bHasBegunPlay; }
@@ -112,6 +125,8 @@ protected:
 	ULevel* Level = nullptr;
 
 private:
+	bool PostActorConstruction(const FTransform& SpawnTransform);
+
 	UPROPERTY(EditAnywhere)
 	bool bActorEnableCollision = true;
 	bool bHasBegunPlay = false;

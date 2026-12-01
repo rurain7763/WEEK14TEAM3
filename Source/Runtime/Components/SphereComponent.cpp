@@ -26,9 +26,10 @@ void USphereComponent::DrawDebug(FLineBatcher* LineBatcher, const FVector4& Colo
 	AddWireArc(LineBatcher, C, FVector(0, 1, 0), FVector(0, 0, 1), R, 0, TwoPi, Color);
 }
 
-void USphereComponent::UpdateBodySetup(UBodySetup& Setup) const
+void USphereComponent::GetCollisionGeometry(FKAggregateGeom& Geometry, const FVector& Scale) const
 {
 	FKSphereElem Sphere;
-	Sphere.Radius = std::max(GetScaledSphereRadius(), 0.01f);
-	Setup.AggGeom.SphereElems.Add(Sphere);
+	const FVector S = Scale.GetAbs();
+	Sphere.Radius = std::max(SphereRadius * std::max({S.X, S.Y, S.Z}), 0.01f);
+	Geometry.SphereElems.Add(Sphere);
 }

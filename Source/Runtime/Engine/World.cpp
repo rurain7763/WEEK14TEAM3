@@ -275,13 +275,21 @@ AActor* UWorld::DuplicateActor(AActor* Source)
 
 AActor* UWorld::SpawnActor(UClass* Class, FName InName, const FTransform* Transform, EObjectFlags ObjectFlags)
 {
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.Name = InName;
+	SpawnParameters.ObjectFlags = ObjectFlags;
+	return SpawnActor(Class, Transform, SpawnParameters);
+}
+
+AActor* UWorld::SpawnActor(UClass* Class, const FTransform* Transform, const FActorSpawnParameters& SpawnParameters)
+{
 	if (!Class || !PersistentLevel || bIsTearingDown)
 		return nullptr;
 	if (!Class->IsChildOf(AActor::StaticClass()))
 		return nullptr;
 
 	// 1. ObjectFactory로 Actor 생성
-	AActor* NewActor = NewObject<AActor>(PersistentLevel, Class, InName, ObjectFlags);
+	AActor* NewActor = NewObject<AActor>(PersistentLevel, Class, SpawnParameters.Name, SpawnParameters.ObjectFlags);
 
 	if (!NewActor)
 	{
@@ -289,16 +297,27 @@ AActor* UWorld::SpawnActor(UClass* Class, FName InName, const FTransform* Transf
 		return nullptr;
 	}
 
-	// 2. Actor에 World/Level 연결
+	using EMethod = ESpawnActorCollisionHandlingMethod;
+	EMethod CollisionHandlingMethod = SpawnParameters.SpawnCollisionHandlingOverride;
+	if (CollisionHandlingMethod == EMethod::Undefined)
+		CollisionHandlingMethod = NewActor->SpawnCollisionHandlingMethod;
+	if (SpawnParameters.bNoFail)
+	{
+		if (CollisionHandlingMethod == EMethod::DontSpawnIfColliding)
+			CollisionHandlingMethod = EMethod::AlwaysSpawn;
+		else if (CollisionHandlingMethod == EMethod::AdjustIfPossibleButDontSpawnIfColliding)
+			CollisionHandlingMethod = EMethod::AdjustIfPossibleButAlwaysSpawn;
+	}
+
 	NewActor->World = this;
 	NewActor->Level = PersistentLevel;
+	NewActor->SpawnCollisionHandlingMethod = CollisionHandlingMethod;
 
-	// 3. Transform 적용
-	const FTransform SpawnTransform = Transform ? *Transform : FTransform::Identity;
-
-	if (NewActor->GetRootComponent())
+	const FTransform& SpawnTransform = Transform ? *Transform : FTransform::Identity;
+	if (!NewActor->PostActorConstruction(SpawnTransform))
 	{
-		NewActor->GetRootComponent()->SetTransform(SpawnTransform);
+		delete NewActor;
+		return nullptr;
 	}
 
 	// 4. Level->Actors에 등록한 뒤 컴포넌트를 월드에 연결한다.

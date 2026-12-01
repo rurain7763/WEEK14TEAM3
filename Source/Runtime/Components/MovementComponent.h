@@ -9,7 +9,7 @@ class UMovementComponent : public UActorComponent
 	GENERATED_BODY()
 
 protected:
-	USceneComponent* UpdatedComponent;
+	USceneComponent* UpdatedComponent = nullptr;
 
 public:
 	UPROPERTY(EditAnywhere)
@@ -23,6 +23,7 @@ public:
 	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime) override;
 
+	USceneComponent* GetUpdatedComponent() const { return UpdatedComponent; }
 	virtual void SetUpdatedComponent(USceneComponent* NewComponent);
 	virtual void UpdateComponentVelocity();
 

@@ -17,6 +17,6 @@ public:
 	virtual void DrawDebug(FLineBatcher*, const FVector4&) const override;
 
 protected:
-	virtual void UpdateBodySetup(UBodySetup& Setup) const override;
+	virtual void GetCollisionGeometry(FKAggregateGeom& Geometry, const FVector& Scale) const override;
 	virtual bool IsShapeSizeProperty(const FString& Name) const override { return Name == "BoxExtent"; }
 };

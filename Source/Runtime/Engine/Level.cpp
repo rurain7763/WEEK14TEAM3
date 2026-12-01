@@ -165,10 +165,15 @@ void ULevel::Serialize(FStructuredArchive::FRecord Record)
 			KRS_LOG(Warning, "Load: duplicate actor name '{}', renamed", ActorName);
 			Name = NAME_None;
 		}
-		AActor* Actor = OwningWorld->SpawnActor(Class, Name);
+		FActorSpawnParameters SpawnParameters;
+		SpawnParameters.Name = Name;
+		SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AActor* Actor = OwningWorld->SpawnActor(Class, nullptr, SpawnParameters);
 
 		if (Actor)
 		{
+			// The restore override only permits allocation before reading the saved transform and properties.
+			Actor->SpawnCollisionHandlingMethod = Class->GetDefaultObject<AActor>()->SpawnCollisionHandlingMethod;
 			Actor->Serialize(ActorRecord);
 			FString ParentActor, ParentComponent;
 			if (auto Slot = ActorRecord.TryEnterField("ParentActor", false))

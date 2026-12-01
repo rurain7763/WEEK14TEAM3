@@ -4,6 +4,7 @@
 #include "Physics/PhysicsMath.h"
 #include "Physics/PhysScene.h"
 #include "Physics/PhysicsFilter.h"
+#include "Physics/PhysXShape.h"
 #include "Collision/CollisionProfile.h"
 #include "Components/PrimitiveComponent.h"
 #include <PxPhysicsAPI.h>
@@ -36,6 +37,81 @@ void FBodyInstance::CopyBodyInstancePropertiesFrom(const FBodyInstance& Other)
 	VelocitySolverIterationCount = Other.VelocitySolverIterationCount;
 }
 
+bool BuildPhysXShapes(const FKAggregateGeom& Geometry, UBodySetup* Setup,
+	const FVector& Scale, physx::PxPhysics& Physics, std::vector<FPhysXShape>& Shapes)
+{
+	if (!Setup && !Geometry.ConvexElems.IsEmpty()) return false;
+	auto ScaledCenter = [&](const FVector& Center)
+	{
+		return physx::PxVec3(Center.X * Scale.X, Center.Y * Scale.Y, Center.Z * Scale.Z);
+	};
+	for (const FKBoxElem& Box : Geometry.BoxElems)
+	{
+		const auto Center = ScaledCenter(Box.Center);
+		const auto LocalRotation = PhysicsMath::ToPx(Box.Rotation.Quaternion());
+		// A rotated primitive under nonuniform scale would require a sheared shape.
+		if ((Box.Rotation.Pitch != 0 || Box.Rotation.Yaw != 0 || Box.Rotation.Roll != 0) &&
+		    (Scale.X != Scale.Y || Scale.X != Scale.Z))
+			return false;
+		const physx::PxBoxGeometry Geometry(Box.X * Scale.X * 0.5f, Box.Y * Scale.Y * 0.5f, Box.Z * Scale.Z * 0.5f);
+		if (!Geometry.isValid() || !Center.isFinite() || !LocalRotation.isFinite() || !LocalRotation.isUnit())
+			return false;
+		FPhysXShape Shape;
+		Shape.Geometry.storeAny(Geometry);
+		Shape.Pose = physx::PxTransform(Center, LocalRotation);
+		Shape.Collision = Box.CollisionEnabled; Shape.ContributesToMass = Box.bContributeToMass;
+		Shapes.push_back(Shape);
+	}
+	for (const FKSphereElem& Sphere : Geometry.SphereElems)
+	{
+		if (Scale.X != Scale.Y || Scale.X != Scale.Z)
+			return false;
+		const auto Center = ScaledCenter(Sphere.Center);
+		const physx::PxSphereGeometry Geometry(Sphere.Radius * Scale.X);
+		if (!Geometry.isValid() || !Center.isFinite())
+			return false;
+		FPhysXShape Shape;
+		Shape.Geometry.storeAny(Geometry);
+		Shape.Pose = physx::PxTransform(Center);
+		Shape.Collision = Sphere.CollisionEnabled; Shape.ContributesToMass = Sphere.bContributeToMass;
+		Shapes.push_back(Shape);
+	}
+
+    for (const FKSphylElem& Capsule : Geometry.SphylElems)
+    {
+        // A nonuniformly scaled capsule is not a capsule; reject rather than silently distort collision.
+        if (Scale.X != Scale.Y || Scale.X != Scale.Z || !std::isfinite(Capsule.Length) || Capsule.Length < 0) return false;
+        const auto Center = ScaledCenter(Capsule.Center);
+        const auto Rotation = PhysicsMath::ToPx(Capsule.Rotation.Quaternion());
+        const physx::PxCapsuleGeometry Geometry(Capsule.Radius * Scale.X, Capsule.Length * Scale.Z * 0.5f);
+        if (!Geometry.isValid() || !Center.isFinite() || !Rotation.isUnit()) return false;
+        FPhysXShape Shape; Shape.Geometry.storeAny(Geometry);
+        // PhysX capsules extend along X, whereas FKSphylElem extends along local Z.
+        Shape.Pose = physx::PxTransform(Center, Rotation * physx::PxQuat(-physx::PxHalfPi, physx::PxVec3(0,1,0)));
+        Shape.Collision = Capsule.CollisionEnabled; Shape.ContributesToMass = Capsule.bContributeToMass;
+        Shapes.push_back(std::move(Shape));
+    }
+    for (const FKConvexElem& Convex : Geometry.ConvexElems)
+    {
+        const auto LocalPose = PhysicsMath::ToPxPose(Convex.Transform);
+        const auto LocalScale = PhysicsMath::ToPx(Convex.Transform.Scale);
+        if (!LocalPose.isValid() || !LocalScale.isFinite() || LocalScale.minElement() <= 0) return false;
+        // Bake local TRS and component scale into vertices, including rotated nonuniform scaling.
+        FKConvexElem Scaled;
+        for (const FVector& Vertex : Convex.VertexData)
+            Scaled.VertexData.Add(PhysicsMath::FromPx(LocalPose.transform(PhysicsMath::ToPx(Vertex).multiply(LocalScale)).multiply(PhysicsMath::ToPx(Scale))));
+        std::shared_ptr<physx::PxConvexMesh> Mesh(Setup->CreateConvexMesh(Scaled, Physics),
+            [](physx::PxConvexMesh* Value){ if (Value) Value->release(); });
+        if (!Mesh) return false;
+        FPhysXShape Shape; Shape.ConvexMesh = Mesh;
+        Shape.Geometry.storeAny(physx::PxConvexMeshGeometry(Mesh.get()));
+        Shape.Pose = physx::PxTransform(physx::PxIdentity);
+        Shape.Collision = Convex.CollisionEnabled; Shape.ContributesToMass = Convex.bContributeToMass;
+        Shapes.push_back(std::move(Shape));
+    }
+	return true;
+}
+
 bool FBodyInstance::InitBody(UBodySetup* Setup, const FTransform& Transform, UPrimitiveComponent* Component, FPhysScene& Scene)
 {
 	if (!HasValidSettings() || CollisionEnabled == ECollisionEnabled::NoCollision || IsValidBodyInstance() || !Setup || !Scene.IsInitialized() || Setup->AggGeom.GetElementCount() == 0)
@@ -50,83 +126,9 @@ bool FBodyInstance::InitBody(UBodySetup* Setup, const FTransform& Transform, UPr
 	const UPhysicalMaterial* Material = PhysMaterialOverride ? PhysMaterialOverride : Setup->PhysMaterial;
 	if (Material && !Material->IsValidMaterial())
 		return false;
-	struct FShape
-	{
-		physx::PxGeometryHolder Geometry;
-		physx::PxTransform Pose;
-		ECollisionEnabled Collision = ECollisionEnabled::QueryAndPhysics;
-		bool ContributesToMass = true;
-		std::shared_ptr<physx::PxConvexMesh> ConvexMesh;
-	};
-	std::vector<FShape> Shapes;
-	auto ScaledCenter = [&](const FVector& Center)
-	{
-		return physx::PxVec3(Center.X * Scale.X, Center.Y * Scale.Y, Center.Z * Scale.Z);
-	};
-	for (const FKBoxElem& Box : Setup->AggGeom.BoxElems)
-	{
-		const auto Center = ScaledCenter(Box.Center);
-		const auto LocalRotation = PhysicsMath::ToPx(Box.Rotation.Quaternion());
-		// A rotated primitive under nonuniform scale would require a sheared shape.
-		if ((Box.Rotation.Pitch != 0 || Box.Rotation.Yaw != 0 || Box.Rotation.Roll != 0) &&
-		    (Scale.X != Scale.Y || Scale.X != Scale.Z))
-			return false;
-		const physx::PxBoxGeometry Geometry(Box.X * Scale.X * 0.5f, Box.Y * Scale.Y * 0.5f, Box.Z * Scale.Z * 0.5f);
-		if (!Geometry.isValid() || !Center.isFinite() || !LocalRotation.isFinite() || !LocalRotation.isUnit())
-			return false;
-		FShape Shape;
-		Shape.Geometry.storeAny(Geometry);
-		Shape.Pose = physx::PxTransform(Center, LocalRotation);
-		Shape.Collision = Box.CollisionEnabled; Shape.ContributesToMass = Box.bContributeToMass;
-		Shapes.push_back(Shape);
-	}
-	for (const FKSphereElem& Sphere : Setup->AggGeom.SphereElems)
-	{
-		if (Scale.X != Scale.Y || Scale.X != Scale.Z)
-			return false;
-		const auto Center = ScaledCenter(Sphere.Center);
-		const physx::PxSphereGeometry Geometry(Sphere.Radius * Scale.X);
-		if (!Geometry.isValid() || !Center.isFinite())
-			return false;
-		FShape Shape;
-		Shape.Geometry.storeAny(Geometry);
-		Shape.Pose = physx::PxTransform(Center);
-		Shape.Collision = Sphere.CollisionEnabled; Shape.ContributesToMass = Sphere.bContributeToMass;
-		Shapes.push_back(Shape);
-	}
-
-    for (const FKSphylElem& Capsule : Setup->AggGeom.SphylElems)
-    {
-        // A nonuniformly scaled capsule is not a capsule; reject rather than silently distort collision.
-        if (Scale.X != Scale.Y || Scale.X != Scale.Z || !std::isfinite(Capsule.Length) || Capsule.Length < 0) return false;
-        const auto Center = ScaledCenter(Capsule.Center);
-        const auto Rotation = PhysicsMath::ToPx(Capsule.Rotation.Quaternion());
-        const physx::PxCapsuleGeometry Geometry(Capsule.Radius * Scale.X, Capsule.Length * Scale.Z * 0.5f);
-        if (!Geometry.isValid() || !Center.isFinite() || !Rotation.isUnit()) return false;
-        FShape Shape; Shape.Geometry.storeAny(Geometry);
-        // PhysX capsules extend along X, whereas FKSphylElem extends along local Z.
-        Shape.Pose = physx::PxTransform(Center, Rotation * physx::PxQuat(-physx::PxHalfPi, physx::PxVec3(0,1,0)));
-        Shape.Collision = Capsule.CollisionEnabled; Shape.ContributesToMass = Capsule.bContributeToMass;
-        Shapes.push_back(std::move(Shape));
-    }
-    for (const FKConvexElem& Convex : Setup->AggGeom.ConvexElems)
-    {
-        const auto LocalPose = PhysicsMath::ToPxPose(Convex.Transform);
-        const auto LocalScale = PhysicsMath::ToPx(Convex.Transform.Scale);
-        if (!LocalPose.isValid() || !LocalScale.isFinite() || LocalScale.minElement() <= 0) return false;
-        // Bake local TRS and component scale into vertices, including rotated nonuniform scaling.
-        FKConvexElem Scaled;
-        for (const FVector& Vertex : Convex.VertexData)
-            Scaled.VertexData.Add(PhysicsMath::FromPx(LocalPose.transform(PhysicsMath::ToPx(Vertex).multiply(LocalScale)).multiply(PhysicsMath::ToPx(Scale))));
-        std::shared_ptr<physx::PxConvexMesh> Mesh(Setup->CreateConvexMesh(Scaled, *Scene.GetPhysics()),
-            [](physx::PxConvexMesh* Value){ if (Value) Value->release(); });
-        if (!Mesh) return false;
-        FShape Shape; Shape.ConvexMesh = Mesh;
-        Shape.Geometry.storeAny(physx::PxConvexMeshGeometry(Mesh.get()));
-        Shape.Pose = physx::PxTransform(physx::PxIdentity);
-        Shape.Collision = Convex.CollisionEnabled; Shape.ContributesToMass = Convex.bContributeToMass;
-        Shapes.push_back(std::move(Shape));
-    }
+	std::vector<FPhysXShape> Shapes;
+	if (!BuildPhysXShapes(Setup->AggGeom, Setup, Scale, *Scene.GetPhysics(), Shapes))
+		return false;
 	physx::PxPhysics& Physics = *Scene.GetPhysics();
 	const auto Pose = PhysicsMath::ToPxPose(Transform);
 	const auto Type = ResolveBodyType(Setup, Component);
@@ -156,7 +158,7 @@ bool FBodyInstance::InitBody(UBodySetup* Setup, const FTransform& Transform, UPr
 		return false;
 	}
 	bool bSuccess = true;
-	for (const FShape& Definition : Shapes)
+	for (const FPhysXShape& Definition : Shapes)
 	{
 		auto* Shape = Physics.createShape(Definition.Geometry.any(), *NativeMaterial, true);
 		if (!Shape)

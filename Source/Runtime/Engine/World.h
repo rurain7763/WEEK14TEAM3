@@ -41,6 +41,14 @@ class ASkeletalMeshActor;
 
 struct FViewContext;
 
+struct FActorSpawnParameters
+{
+	FName Name = NAME_None;
+	EObjectFlags ObjectFlags = EObjectFlags::RF_NoFlags;
+	ESpawnActorCollisionHandlingMethod SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::Undefined;
+	bool bNoFail = false;
+};
+
 UCLASS()
 class UWorld : public UObject
 {
@@ -78,6 +86,10 @@ public:
 	AActor* SpawnActor(UClass* Class, FName InName = NAME_None, const FTransform* Transform = nullptr,
 	                   EObjectFlags ObjectFlags = EObjectFlags::RF_NoFlags);
 
+	AActor* SpawnActor(UClass* Class, const FTransform* Transform, const FActorSpawnParameters& SpawnParameters);
+	bool EncroachingBlockingGeometry(const AActor* TestActor, FVector TestLocation, FRotator TestRotation, FVector* ProposedAdjustment = nullptr);
+	bool FindTeleportSpot(const AActor* TestActor, FVector& TestLocation, FRotator TestRotation);
+
 	static bool AreAABBsOverlapping(const FBox& A, const FBox& B)
 	{
 		return A.Min.X <= B.Max.X && A.Max.X >= B.Min.X &&
@@ -88,7 +100,13 @@ public:
 	template <class T>
 	T* SpawnActor(FName InName = NAME_None, const FTransform* Transform = nullptr)
 	{
-		return CastChecked<T>(SpawnActor(T::StaticClass(), InName, Transform));
+		return Cast<T>(SpawnActor(T::StaticClass(), InName, Transform));
+	}
+
+	template <class T>
+	T* SpawnActor(UClass* Class, const FTransform& Transform, const FActorSpawnParameters& SpawnParameters)
+	{
+		return Cast<T>(SpawnActor(Class, &Transform, SpawnParameters));
 	}
 
 	void Tick(float RealDeltaTime);

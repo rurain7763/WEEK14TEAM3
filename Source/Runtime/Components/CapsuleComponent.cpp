@@ -46,11 +46,12 @@ void UCapsuleComponent::DrawDebug(FLineBatcher* LineBatcher, const FVector4& Col
 		LineBatcher->AddLine(Cap.A + Side * R, Cap.B + Side * R, Color);
 }
 
-void UCapsuleComponent::UpdateBodySetup(UBodySetup& Setup) const
+void UCapsuleComponent::GetCollisionGeometry(FKAggregateGeom& Geometry, const FVector& Scale) const
 {
 	// FKSphylElem.Length는 반구를 뺀 원통 길이다. 축은 로컬 Z로 같다.
 	FKSphylElem Capsule;
-	Capsule.Radius = std::max(GetScaledCapsuleRadius(), 0.01f);
-	Capsule.Length = std::max(0.0f, (GetScaledCapsuleHalfHeight() - Capsule.Radius) * 2.0f);
-	Setup.AggGeom.SphylElems.Add(Capsule);
+	const FVector S = Scale.GetAbs();
+	Capsule.Radius = std::max(CapsuleRadius * std::max(S.X, S.Y), 0.01f);
+	Capsule.Length = std::max(0.0f, (CapsuleHalfHeight * S.Z - Capsule.Radius) * 2.0f);
+	Geometry.SphylElems.Add(Capsule);
 }

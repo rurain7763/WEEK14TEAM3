@@ -30,6 +30,7 @@ namespace
 		std::mutex Mutex;
 		std::condition_variable WindowReady;
 		bool bWindowCreated = false;
+		bool bShowProgress = true;
 
 		HINSTANCE hInstance = nullptr;
 		HWND hWnd = nullptr;
@@ -175,7 +176,8 @@ namespace
 		}
 
 		const int32 Percent = static_cast<int32>(std::lround(FMath::Clamp(Progress, 0.0f, 1.0f) * 100.0f));
-		const std::wstring StatusLine = Text.empty() ? L"Loading..." : std::to_wstring(Percent) + L"% - " + Text;
+		const std::wstring StatusLine = Text.empty() ? L"Loading..." :
+		    (GSplash.bShowProgress ? std::to_wstring(Percent) + L"% - " + Text : Text);
 
 		// 오른쪽 엠블럼 및 저작권 텍스트 영역
 		int32 RightReserve = Margin;
@@ -238,19 +240,22 @@ namespace
 		DeleteObject(StatusFont);
 		DeleteObject(CopyFont);
 
-		// Thin progress accent along the top edge.
-		RECT BarBack = {0, 1, W, 1 + ProgressBarH};
-		HBRUSH BackBrush = CreateSolidBrush(AccentTrackColor);
-		FillRect(MemDC, &BarBack, BackBrush);
-		DeleteObject(BackBrush);
-
-		const LONG FillWidth = static_cast<LONG>(W * FMath::Clamp(Progress, 0.0f, 1.0f));
-		if (FillWidth > 0)
+		if (GSplash.bShowProgress)
 		{
-			RECT BarFill = {0, 1, FillWidth, 1 + ProgressBarH};
-			HBRUSH FillBrush = CreateSolidBrush(AccentColor);
-			FillRect(MemDC, &BarFill, FillBrush);
-			DeleteObject(FillBrush);
+			// Thin progress accent along the top edge.
+			RECT BarBack = {0, 1, W, 1 + ProgressBarH};
+			HBRUSH BackBrush = CreateSolidBrush(AccentTrackColor);
+			FillRect(MemDC, &BarBack, BackBrush);
+			DeleteObject(BackBrush);
+
+			const LONG FillWidth = static_cast<LONG>(W * FMath::Clamp(Progress, 0.0f, 1.0f));
+			if (FillWidth > 0)
+			{
+				RECT BarFill = {0, 1, FillWidth, 1 + ProgressBarH};
+				HBRUSH FillBrush = CreateSolidBrush(AccentColor);
+				FillRect(MemDC, &BarFill, FillBrush);
+				DeleteObject(FillBrush);
+			}
 		}
 
 		// 창 외곽선
@@ -311,6 +316,15 @@ namespace
 		    X, Y, GSplash.Width, GSplash.Height,
 		    nullptr, nullptr, GSplash.hInstance, nullptr);
 
+		if (hWnd)
+		{
+			const int32 Corner = ScaleSplashPx(12, CalcSplashUiScale(GSplash.Width));
+			HRGN Region = CreateRoundRectRgn(0, 0, GSplash.Width + 1, GSplash.Height + 1, Corner, Corner);
+			if (Region && !SetWindowRgn(hWnd, Region, FALSE))
+				DeleteObject(Region);
+			ShowWindow(hWnd, GSplash.bShowProgress ? SW_SHOW : SW_SHOWNOACTIVATE);
+			UpdateWindow(hWnd);
+		}
 		{
 			std::lock_guard Lock(GSplash.Mutex);
 			GSplash.hWnd = hWnd;
@@ -319,14 +333,10 @@ namespace
 		GSplash.WindowReady.notify_one();
 
 		if (!hWnd)
+		{
+			UnregisterClassW(SplashClassName, GSplash.hInstance);
 			return;
-
-		const int32 Corner = ScaleSplashPx(12, CalcSplashUiScale(GSplash.Width));
-		HRGN Region = CreateRoundRectRgn(0, 0, GSplash.Width + 1, GSplash.Height + 1, Corner, Corner);
-		if (Region && !SetWindowRgn(hWnd, Region, FALSE))
-			DeleteObject(Region);
-		ShowWindow(hWnd, SW_SHOW);
-		UpdateWindow(hWnd);
+		}
 
 		MSG Msg;
 		while (GetMessageW(&Msg, nullptr, 0, 0) > 0)
@@ -339,7 +349,12 @@ namespace
 	}
 }
 
-void FSplashScreen::Show(HINSTANCE hInstance, const FString& ImagePath)
+bool FSplashScreen::IsShown()
+{
+	return GSplash.Thread.joinable();
+}
+
+void FSplashScreen::Show(HINSTANCE hInstance, const FString& ImagePath, bool bShowProgress)
 {
 	if (GSplash.Thread.joinable())
 	{
@@ -379,13 +394,17 @@ void FSplashScreen::Show(HINSTANCE hInstance, const FString& ImagePath)
 		GSplash.LogoHeight = static_cast<int32>(LogoImage.Height);
 	}
 
+	GSplash.bShowProgress = bShowProgress;
 	GSplash.hInstance = hInstance;
 	GSplash.bWindowCreated = false;
 	GSplash.Thread = std::thread(SplashThreadMain);
 
 	std::unique_lock Lock(GSplash.Mutex);
-	GSplash.WindowReady.wait(Lock, []
-	                         { return GSplash.bWindowCreated; });
+	GSplash.WindowReady.wait(Lock, [] { return GSplash.bWindowCreated; });
+	const bool bWindowReady = GSplash.hWnd != nullptr;
+	Lock.unlock();
+	if (!bWindowReady)
+		Hide();
 }
 
 void FSplashScreen::SetText(const FString& Text)

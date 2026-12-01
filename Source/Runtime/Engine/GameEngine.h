@@ -2,6 +2,7 @@
 
 #include "Engine.h"
 #include "Engine/GameSettings.h"
+#include "MoviePlayer/MoviePlayer.h"
 
 #include "UI/UIRenderer.h"
 #include "UI/UIDrawList.h"
@@ -32,4 +33,5 @@ private:
 	mutable FGameSettings Settings;
 
 	TUniquePtr<FUIRenderer> UIRenderer;
+	FDefaultGameMoviePlayer MoviePlayer;
 };

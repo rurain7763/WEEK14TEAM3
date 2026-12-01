@@ -112,15 +112,27 @@ AActor* AGameModeBase::FindPlayerStart(APlayerController* Player, const FString&
 
 AActor* AGameModeBase::ChoosePlayerStart(APlayerController* Player)
 {
-	TArray<APlayerStart*> PlayerStarts;
+	TArray<APlayerStart*> UnOccupiedStartPoints;
+	TArray<APlayerStart*> OccupiedStartPoints;
+	UClass* PawnClass = GetDefaultPawnClassForController(Player);
+	const APawn* PawnToFit = PawnClass ? Cast<APawn>(PawnClass->GetDefaultObject()) : nullptr;
+	UWorld* World = GetWorld();
 	for (ULevel* Level : GetWorld()->GetLevels())
 	{
 		for (AActor* Actor : Level->GetActors())
 		{
 			if (APlayerStart* PlayerStart = Cast<APlayerStart>(Actor))
-				PlayerStarts.Add(PlayerStart);
+			{
+				FVector Location = PlayerStart->GetActorLocation();
+				const FRotator Rotation = PlayerStart->GetActorRotation();
+				if (!World->EncroachingBlockingGeometry(PawnToFit, Location, Rotation))
+					UnOccupiedStartPoints.Add(PlayerStart);
+				else if (World->FindTeleportSpot(PawnToFit, Location, Rotation))
+					OccupiedStartPoints.Add(PlayerStart);
+			}
 		}
 	}
+	const auto& PlayerStarts = UnOccupiedStartPoints.IsEmpty() ? OccupiedStartPoints : UnOccupiedStartPoints;
 	if (PlayerStarts.IsEmpty())
 		return nullptr;
 
@@ -134,7 +146,19 @@ APawn* AGameModeBase::SpawnDefaultPawnFor(APlayerController* NewPlayer, AActor* 
 	const FTransform SpawnTransform = StartSpot
 	    ? FTransform(FRotator(0.0f, StartSpot->GetActorRotation().Yaw, 0.0f), StartSpot->GetActorLocation())
 	    : FTransform::Identity;
-	return Cast<APawn>(GetWorld()->SpawnActor(DefaultPawnClass, NAME_None, &SpawnTransform, EObjectFlags::RF_Transient));
+	return SpawnDefaultPawnAtTransform(NewPlayer, SpawnTransform);
+}
+
+APawn* AGameModeBase::SpawnDefaultPawnAtTransform(APlayerController* NewPlayer, const FTransform& SpawnTransform)
+{
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.ObjectFlags = EObjectFlags::RF_Transient;
+	return GetWorld()->SpawnActor<APawn>(GetDefaultPawnClassForController(NewPlayer), SpawnTransform, SpawnParameters);
+}
+
+UClass* AGameModeBase::GetDefaultPawnClassForController(APlayerController* InController)
+{
+	return DefaultPawnClass;
 }
 
 void AGameModeBase::StartPlay()

@@ -28,6 +28,8 @@ public:
 	virtual AActor* FindPlayerStart(APlayerController* Player, const FString& IncomingName = {});
 	virtual AActor* ChoosePlayerStart(APlayerController* Player);
 	virtual APawn* SpawnDefaultPawnFor(APlayerController* NewPlayer, AActor* StartSpot);
+	virtual APawn* SpawnDefaultPawnAtTransform(APlayerController* NewPlayer, const FTransform& SpawnTransform);
+	virtual UClass* GetDefaultPawnClassForController(APlayerController* InController);
 
 protected:
 	UClass* DefaultPawnClass = nullptr;

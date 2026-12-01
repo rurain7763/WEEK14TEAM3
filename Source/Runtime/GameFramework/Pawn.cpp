@@ -8,6 +8,7 @@
 APawn::APawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	SpawnCollisionHandlingMethod = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
 }
 
 void APawn::PreInitializeComponents()

@@ -42,6 +42,27 @@ void AActor::PostConstruct()
 			Scene->SetupAttachment(RootComponent, EAttachmentRule::KeepRelative);
 }
 
+bool AActor::PostActorConstruction(const FTransform& SpawnTransform)
+{
+	if (!RootComponent)
+		return true;
+
+	RootComponent->SetTransform(SpawnTransform);
+	using EMethod = ESpawnActorCollisionHandlingMethod;
+	const FRotator SpawnRotation = SpawnTransform.Rotation.ToFRotator();
+	if (SpawnCollisionHandlingMethod == EMethod::DontSpawnIfColliding)
+		return !World->EncroachingBlockingGeometry(this, SpawnTransform.Location, SpawnRotation);
+	if (SpawnCollisionHandlingMethod == EMethod::AdjustIfPossibleButDontSpawnIfColliding ||
+	    SpawnCollisionHandlingMethod == EMethod::AdjustIfPossibleButAlwaysSpawn)
+	{
+		FTransform AdjustedTransform = SpawnTransform;
+		if (!World->FindTeleportSpot(this, AdjustedTransform.Location, SpawnRotation))
+			return SpawnCollisionHandlingMethod == EMethod::AdjustIfPossibleButAlwaysSpawn;
+		RootComponent->SetTransform(AdjustedTransform);
+	}
+	return true;
+}
+
 AActor::~AActor()
 {
 	// Detach other actors before their parent components disappear.

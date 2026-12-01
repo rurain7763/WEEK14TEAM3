@@ -21,13 +21,14 @@ void UBoxComponent::DrawDebug(FLineBatcher* LineBatcher, const FVector4& Color) 
 	LineBatcher->AddOrientedBox(FBox{BoxExtent * -1.0f, BoxExtent}, GetWorldMatrix(), Color);
 }
 
-void UBoxComponent::UpdateBodySetup(UBodySetup& Setup) const
+void UBoxComponent::GetCollisionGeometry(FKAggregateGeom& Geometry, const FVector& Scale) const
 {
 	// FKBoxElem은 전체 길이를 쓴다.
-	const FVector Extent = GetScaledBoxExtent();
+	const FVector S = Scale.GetAbs();
+	const FVector Extent(BoxExtent.X * S.X, BoxExtent.Y * S.Y, BoxExtent.Z * S.Z);
 	FKBoxElem Box;
 	Box.X = std::max(Extent.X * 2.0f, 0.01f);
 	Box.Y = std::max(Extent.Y * 2.0f, 0.01f);
 	Box.Z = std::max(Extent.Z * 2.0f, 0.01f);
-	Setup.AggGeom.BoxElems.Add(Box);
+	Geometry.BoxElems.Add(Box);
 }

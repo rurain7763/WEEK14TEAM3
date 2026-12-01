@@ -4,6 +4,9 @@
 #include "Physics/BodyInstance.h"
 #include "Physics/BodySetup.h"
 #include "Physics/PhysicsFilter.h"
+#include "Physics/PhysXShape.h"
+#include "Components/ShapeComponent.h"
+#include "Components/MovementComponent.h"
 #include "Physics/PhysicsMath.h"
 #include "Physics/PhysicsStats.h"
 #include "Components/PrimitiveComponent.h"
@@ -475,4 +478,180 @@ void UWorld::UpdatePhysicsOverlaps()
 		if (Pair.A->IsRegistered() && Pair.B->IsRegistered())
 			Pair.B->BeginComponentOverlap(Pair.A);
 	}
+}
+
+namespace
+{
+	class FSpawnOverlapFilter final : public physx::PxQueryFilterCallback
+	{
+	public:
+		FSpawnOverlapFilter(const FPhysScene& InScene, const AActor& InActor, const UPrimitiveComponent& InComponent)
+		    : Scene(InScene), Actor(InActor), Component(InComponent) {}
+
+		physx::PxQueryHitType::Enum preFilter(const physx::PxFilterData&, const physx::PxShape* Shape,
+		    const physx::PxRigidActor* HitActor, physx::PxHitFlags&) override
+		{
+			const FBodyInstance* Body = GetBody(HitActor);
+			const auto* Other = Scene.IsRegisteredBody(Body) ? Body->GetOwnerComponent() : nullptr;
+			if (!Other || !Other->IsRegistered() || !Other->IsQueryCollisionEnabled())
+				return physx::PxQueryHitType::eNONE;
+			const AActor* OtherActor = Other->GetOwner();
+			if (OtherActor == &Actor || (OtherActor && !OtherActor->GetActorEnableCollision())
+			    || Component.GetCollisionResponseToChannel(Other->GetCollisionObjectType()) != ECR_Block
+			    || PhysicsFilter::GetResponse(Shape->getQueryFilterData(), Component.GetCollisionObjectType()) != ECR_Block)
+				return physx::PxQueryHitType::eNONE;
+			return physx::PxQueryHitType::eTOUCH;
+		}
+
+		physx::PxQueryHitType::Enum postFilter(const physx::PxFilterData&, const physx::PxQueryHit&) override
+		{
+			return physx::PxQueryHitType::eTOUCH;
+		}
+
+	private:
+		const FPhysScene& Scene;
+		const AActor& Actor;
+		const UPrimitiveComponent& Component;
+	};
+
+	FTransform GetSpawnComponentTransform(const USceneComponent& Component, const USceneComponent* Root, const FTransform& SpawnTransform)
+	{
+		if (&Component == Root) return SpawnTransform;
+		const auto* Parent = Component.GetAttachParent();
+		const FTransform ParentTransform = Parent ? GetSpawnComponentTransform(*Parent, Root, SpawnTransform) : SpawnTransform;
+		const FTransform& Local = Component.GetTransform();
+		return FTransform(ParentTransform.Rotation * Local.Rotation, ParentTransform.TransformPosition(Local.Location),
+		    FVector(ParentTransform.Scale.X * Local.Scale.X, ParentTransform.Scale.Y * Local.Scale.Y, ParentTransform.Scale.Z * Local.Scale.Z));
+	}
+}
+
+bool UWorld::EncroachingBlockingGeometry(const AActor* TestActor, FVector TestLocation, FRotator TestRotation, FVector* ProposedAdjustment)
+{
+	if (ProposedAdjustment) *ProposedAdjustment = FVector::ZeroVector;
+	const FPhysScene* Scene = GetPhysicsScene();
+	if (!TestActor || !TestActor->GetActorEnableCollision() || !Scene || !Scene->IsInitialized()) return false;
+
+	const auto* Root = TestActor->GetRootComponent();
+	if (!Root) return false;
+	const UPrimitiveComponent* MovedPrimitive = nullptr;
+	for (const UActorComponent* Component : TestActor->GetComponents())
+	{
+		if (const auto* Movement = Cast<UMovementComponent>(Component))
+		{
+			const USceneComponent* UpdatedComponent = Movement->GetUpdatedComponent();
+			// The native movement component binds to the root in InitializeComponent.
+			if (!UpdatedComponent && !Movement->HasBeenInitialized())
+				UpdatedComponent = Root;
+			MovedPrimitive = Cast<UPrimitiveComponent>(UpdatedComponent);
+			break;
+		}
+	}
+
+	TArray<const USceneComponent*> CollisionComponents;
+	if (MovedPrimitive)
+	{
+		CollisionComponents.Add(MovedPrimitive);
+	}
+	else
+	{
+		CollisionComponents.Add(Root);
+		for (int32 Index = 0; Index < CollisionComponents.Num(); ++Index)
+			for (const USceneComponent* Child : CollisionComponents[Index]->GetAttachChildren())
+				if (Child && Child->GetOwner() == TestActor)
+					CollisionComponents.Add(Child);
+	}
+
+	const FTransform SpawnTransform(TestRotation, TestLocation, Root->GetWorldScale3D());
+	physx::PxVec3 Adjustment(0.0f);
+	bool bBlocked = false;
+	for (const USceneComponent* SceneComponent : CollisionComponents)
+	{
+		const auto* Component = Cast<UPrimitiveComponent>(SceneComponent);
+		if (!Component || !Component->IsQueryCollisionEnabled()) continue;
+		const auto Transform = GetSpawnComponentTransform(*Component, Root, SpawnTransform);
+		const auto Pose = PhysicsMath::ToPxPose(Transform);
+		if (!Pose.isValid()) continue;
+		std::vector<FPhysXShape> Shapes;
+		if (const auto* Shape = Cast<UShapeComponent>(Component))
+		{
+			FKAggregateGeom Geometry;
+			Shape->GetCollisionGeometry(Geometry, Transform.Scale);
+			if (!BuildPhysXShapes(Geometry, nullptr, FVector::OneVector, *Scene->GetPhysics(), Shapes)) continue;
+		}
+		else if (UBodySetup* Setup = Component->GetBodySetup())
+		{
+			if (!BuildPhysXShapes(Setup->AggGeom, Setup, Transform.Scale, *Scene->GetPhysics(), Shapes)) continue;
+		}
+
+		FSpawnOverlapFilter Filter(*Scene, *TestActor, *Component);
+		const auto FilterData = MakeQueryFilterData(FCollisionQueryParams{}, true);
+		for (const FPhysXShape& Shape : Shapes)
+		{
+			if (Shape.Collision != ECollisionEnabled::QueryOnly && Shape.Collision != ECollisionEnabled::QueryAndPhysics) continue;
+			const auto ShapePose = Pose * Shape.Pose;
+			physx::PxOverlapBufferN<MaxQueryHits> Hits;
+			Scene->GetPhysXScene()->overlap(Shape.Geometry.any(), ShapePose, Hits, FilterData, &Filter);
+			for (physx::PxU32 Index = 0; Index < Hits.getNbTouches(); ++Index)
+			{
+				const auto& Hit = Hits.getTouch(Index);
+				const auto OtherGeometry = Hit.shape->getGeometry();
+				const auto OtherPose = Hit.actor->getGlobalPose() * Hit.shape->getLocalPose();
+				physx::PxVec3 Direction;
+				float Distance = 0.0f;
+				const bool bHasMTD = physx::PxGeometryQuery::computePenetration(Direction, Distance,
+				    Shape.Geometry.any(), ShapePose, OtherGeometry.any(), OtherPose);
+				// Resting contact with no penetration does not block spawning.
+				if (bHasMTD && Distance <= MinQueryLength) continue;
+				bBlocked = true;
+				if (!ProposedAdjustment) return true;
+				if (bHasMTD)
+					Adjustment += Direction * std::max(0.0f, Distance + 0.01f - Adjustment.dot(Direction));
+			}
+		}
+	}
+	if (ProposedAdjustment) *ProposedAdjustment = PhysicsMath::FromPx(Adjustment);
+	return bBlocked;
+}
+
+bool UWorld::FindTeleportSpot(const AActor* TestActor, FVector& TestLocation, FRotator TestRotation)
+{
+	FVector Adjust;
+	if (!EncroachingBlockingGeometry(TestActor, TestLocation, TestRotation, &Adjust)) return true;
+	if (Adjust.SizeSquared() <= MinQueryLength * MinQueryLength) return false;
+
+	const FVector OriginalLocation = TestLocation;
+	const auto TryAdjustment = [&](const FVector& Offset)
+	{
+		if (Offset.SizeSquared() <= MinQueryLength * MinQueryLength) return false;
+		const FVector Candidate = OriginalLocation + Offset;
+		if (EncroachingBlockingGeometry(TestActor, Candidate, TestRotation)) return false;
+		TestLocation = Candidate;
+		return true;
+	};
+	if (TryAdjustment(FVector(0, 0, Adjust.Z))) return true;
+
+	const float X = std::abs(Adjust.X) <= MinQueryLength ? 0.0f : Adjust.X;
+	const float Y = std::abs(Adjust.Y) <= MinQueryLength ? 0.0f : Adjust.Y;
+	if (X == 0.0f && Y == 0.0f) return false;
+	FVector Adjustments[] = {
+		{X, Y, 0}, {-X, Y, 0}, {X, -Y, 0}, {-X, -Y, 0},
+		{Y, X, 0}, {-Y, X, 0}, {Y, -X, 0}, {-Y, -X, 0}};
+	if (X == 0.0f || Y == 0.0f)
+	{
+		const float D = X == 0.0f ? Y : X;
+		Adjustments[1] = FVector(-X, -Y, 0);
+		Adjustments[2] = FVector(Y, X, 0);
+		Adjustments[3] = FVector(-Y, -X, 0);
+		Adjustments[4] = FVector(D, D, 0);
+		Adjustments[5] = FVector(D, -D, 0);
+		Adjustments[6] = FVector(-D, D, 0);
+		Adjustments[7] = FVector(-D, -D, 0);
+	}
+	const int32 Count = TestActor->HasActorBegunPlay() ? 1 : 8;
+	for (int32 Index = 0; Index < Count; ++Index)
+		if (TryAdjustment(Adjustments[Index])) return true;
+	if (Adjust.Z != 0.0f)
+		for (int32 Index = 0; Index < Count; ++Index)
+			if (TryAdjustment(Adjustments[Index] + FVector(0, 0, Adjust.Z))) return true;
+	return false;
 }
