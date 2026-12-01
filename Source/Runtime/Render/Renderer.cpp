@@ -30,7 +30,7 @@ bool FRenderer::Init()
 	bUsePerObjectSlots = RenderCommand::SupportsConstantBufferOffsets();
 	ObjectCB = RenderCommand::CreateConstantBuffer(sizeof(FForwardObjectConstants));
 	ViewCB = RenderCommand::CreateConstantBuffer(sizeof(FMatrix));
-	MaterialCB = RenderCommand::CreateConstantBuffer(sizeof(FForwardMaterialConstants));
+	MaterialCB = RenderCommand::CreateConstantBuffer(FMeshDrawBatch::MaterialDataCapacity);
 	if (!ObjectCB || !ViewCB || !MaterialCB)
 		return false;
 	return true;

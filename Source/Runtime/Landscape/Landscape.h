@@ -20,7 +20,9 @@ class ALandscapeActor : public AActor
 	GENERATED_BODY()
 
 public:
-	static constexpr int32 MaxLayerCount = 4;
+	static constexpr int32 WeightmapCount = FLandscapeMaterialConstants::WeightmapCount;
+	static constexpr int32 ChannelsPerWeightmap = FLandscapeMaterialConstants::ChannelsPerWeightmap;
+	static constexpr int32 MaxLayerCount = FLandscapeMaterialConstants::LayerCount;
 	static constexpr int32 QuadsPerChunk = 64;
 	static constexpr float SampleSpacing = 100.f / QuadsPerChunk;
 
@@ -31,7 +33,7 @@ public:
 	bool Import(const std::filesystem::path& InHeightMapPath);
 	bool ImportHeightMapPng(const std::filesystem::path& InHeightMapPath);
 
-	void SetSplatMap(UTexture2D* InSplatMap);
+	void SetSplatMap(int32 MapIndex, UTexture2D* InSplatMap);
 	void SetLayerAlbedo(int32 LayerIndex, UTexture2D* InAlbedo);
 	void SetLayerNormal(int32 LayerIndex, UTexture2D* InNormal);
 	void SetLayerTileScale(int32 LayerIndex, float InTileScale);
@@ -39,10 +41,10 @@ public:
 	FLandscapeMaterialConstants BuildMaterialConstants() const;
 	void SyncLandscapeMaterial();
 
-	// 지형 전체 SplatMap 텍스처를 반환한다.
-	inline UTexture2D* GetSplatMap() const
+	// 지정한 슬롯의 SplatMap 텍스처를 반환한다.
+	inline UTexture2D* GetSplatMap(int32 MapIndex) const
 	{
-		return SplatMap;
+		return SplatMaps[MapIndex];
 	}
 
 	// 지정 인덱스의 지형 레이어 설정을 반환한다.
@@ -80,6 +82,7 @@ private:
 	void ApplyHeightMap(TArray<uint16>&& Samples, int32 Width, int32 Height);
 	void Build();
 	void LoadDefaultSplatTexturesIfAvailable();
+	void UpdateLandscapeMaterialTextures(UMaterial& Material) const;
 
 private:
 	UPROPERTY(EditAnywhere)
@@ -93,7 +96,7 @@ private:
 
 	TArray<uint16> HeightMap;
 
-	UTexture2D* SplatMap = nullptr;
+	UTexture2D* SplatMaps[WeightmapCount]{};
 	FLandscapeLayer Layers[MaxLayerCount];
 	UMaterial* LandscapeMaterial = nullptr;
 };

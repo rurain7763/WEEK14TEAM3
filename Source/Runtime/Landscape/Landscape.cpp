@@ -59,7 +59,15 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 	if (auto SettingsSlot = Record.TryEnterField("LandscapeMaterialSettings", true))
 	{
 		auto Settings = SettingsSlot->EnterRecord();
-		SerializeLandscapeTexture(Settings.EnterField("SplatMap"), SplatMap);
+		SerializeLandscapeTexture(Settings.EnterField("SplatMap"), SplatMaps[0]);
+
+		// 예전 씬에는 두 번째 맵과 레이어 4~7의 값이 없다.
+		if (Ar.IsLoading())
+		{
+			SplatMaps[1] = nullptr;
+			for (int32 Index = ChannelsPerWeightmap; Index < MaxLayerCount; ++Index)
+				Layers[Index] = FLandscapeLayer{};
+		}
 
 		int32 LayerCount = MaxLayerCount;
 		auto LayerArray = Settings.EnterArray("Layers", LayerCount);
@@ -71,6 +79,12 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 			SerializeLandscapeTexture(LayerRecord.EnterField("Albedo"), Layer.AlbedoTexture);
 			SerializeLandscapeTexture(LayerRecord.EnterField("Normal"), Layer.NormalTexture);
 			LayerRecord << SA_VALUE("TileScale", Layer.TileScale);
+		}
+
+		if (LayerCount > ChannelsPerWeightmap)
+		{
+			if (auto SecondMapSlot = Settings.TryEnterField("SplatMap2", true))
+				SerializeLandscapeTexture(*SecondMapSlot, SplatMaps[1]);
 		}
 
 		if (Ar.IsLoading())
@@ -129,10 +143,13 @@ void ALandscapeActor::ApplyHeightMap(TArray<uint16>&& Samples, int32 Width, int3
 	Build();
 }
 
-// 지형 전체 SplatMap 텍스처를 교체하고 머티리얼과 프록시를 동기화한다.
-void ALandscapeActor::SetSplatMap(UTexture2D* InSplatMap)
+// 지정한 SplatMap을 교체하고 머티리얼과 프록시를 동기화한다.
+void ALandscapeActor::SetSplatMap(int32 MapIndex, UTexture2D* InSplatMap)
 {
-	SplatMap = InSplatMap;
+	if (MapIndex < 0 || MapIndex >= WeightmapCount)
+		return;
+
+	SplatMaps[MapIndex] = InSplatMap;
 	SyncLandscapeMaterial();
 }
 
@@ -179,18 +196,12 @@ UMaterial* ALandscapeActor::GetOrCreateLandscapeMaterial()
 		LandscapeMaterial = NewObject<UMaterial>(this);
 		LandscapeMaterial->PSOType = EPSOType::Landscape;
 		LandscapeMaterial->SamplerState = ESamplerState::LinearWrap;
-		LandscapeMaterial->Textures.SetNum(1 + 2 * MaxLayerCount);
-		LandscapeMaterial->Textures[0] = SplatMap;
-		for (int32 i = 0; i < MaxLayerCount; ++i)
-		{
-			LandscapeMaterial->Textures[1 + i] = Layers[i].AlbedoTexture;
-			LandscapeMaterial->Textures[1 + MaxLayerCount + i] = Layers[i].NormalTexture;
-		}
+		UpdateLandscapeMaterialTextures(*LandscapeMaterial);
 	}
 	return LandscapeMaterial;
 }
 
-// 현재 지형 머티리얼과 4레이어 타일 스케일로 GPU 상수 버퍼 구조체를 채운다.
+// 현재 지형 머티리얼과 레이어 타일 스케일로 GPU 상수 버퍼 구조체를 채운다.
 FLandscapeMaterialConstants ALandscapeActor::BuildMaterialConstants() const
 {
 	FLandscapeMaterialConstants Constants{};
@@ -204,25 +215,35 @@ FLandscapeMaterialConstants ALandscapeActor::BuildMaterialConstants() const
 		    FMath::Max(1.0f, LandscapeMaterial->Shininess));
 		Constants.FlipNormalY = LandscapeMaterial->bFlipNormalY ? 1u : 0u;
 	}
-	Constants.LayerTileScales = FVector4(
-	    Layers[0].TileScale,
-	    Layers[1].TileScale,
-	    Layers[2].TileScale,
-	    Layers[3].TileScale);
+	for (int32 LayerIndex = 0; LayerIndex < MaxLayerCount; ++LayerIndex)
+	{
+		Constants.LayerTileScales[LayerIndex / ChannelsPerWeightmap][LayerIndex % ChannelsPerWeightmap] =
+			Layers[LayerIndex].TileScale;
+	}
 	return Constants;
+}
+
+// SplatMap, Albedo, Normal 순으로 공유 머티리얼에 텍스처 참조를 채운다.
+void ALandscapeActor::UpdateLandscapeMaterialTextures(UMaterial& Material) const
+{
+	using FLayout = FLandscapeMaterialConstants;
+	Material.Textures.SetNum(FLayout::TextureCount);
+	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
+		Material.Textures[MapIndex] = SplatMaps[MapIndex];
+	for (int32 LayerIndex = 0; LayerIndex < MaxLayerCount; ++LayerIndex)
+	{
+		Material.Textures[FLayout::AlbedoOffset + LayerIndex] = Layers[LayerIndex].AlbedoTexture;
+		Material.Textures[FLayout::NormalOffset + LayerIndex] = Layers[LayerIndex].NormalTexture;
+	}
 }
 
 // 액터의 Splat·레이어 설정을 공유 머티리얼과 모든 청크 프록시에 밀어 넣는다.
 void ALandscapeActor::SyncLandscapeMaterial()
 {
-	UMaterial* Material = GetOrCreateLandscapeMaterial();
-	Material->Textures.SetNum(1 + 2 * MaxLayerCount);
-	Material->Textures[0] = SplatMap;
-	for (int32 i = 0; i < MaxLayerCount; ++i)
-	{
-		Material->Textures[1 + i] = Layers[i].AlbedoTexture;
-		Material->Textures[1 + MaxLayerCount + i] = Layers[i].NormalTexture;
-	}
+	if (LandscapeMaterial)
+		UpdateLandscapeMaterialTextures(*LandscapeMaterial);
+	else
+		GetOrCreateLandscapeMaterial();
 
 	// 정점 버퍼를 다시 만들지 않도록 머티리얼 캐시만 갱신한다.
 	for (UActorComponent* Component : GetComponents())
@@ -250,9 +271,9 @@ void ALandscapeActor::LoadDefaultSplatTexturesIfAvailable()
 		return UAssetManager::Get().LoadTexture(RelativePath);
 	};
 
-	if (!SplatMap)
+	if (!SplatMaps[0])
 	{
-		SplatMap = TryLoadIfPresent("Landscape/SplatMap.png");
+		SplatMaps[0] = TryLoadIfPresent("Landscape/SplatMap.png");
 	}
 
 	struct FDefaultLayerPaths
@@ -260,13 +281,13 @@ void ALandscapeActor::LoadDefaultSplatTexturesIfAvailable()
 		const char* Albedo;
 		const char* Normal;
 	};
-	constexpr FDefaultLayerPaths DefaultLayerPaths[MaxLayerCount] = {
+	constexpr FDefaultLayerPaths DefaultLayerPaths[] = {
 	    {"Landscape/Layer0_Grass.png", "Landscape/Layer0_Grass_Normal.png"},
 	    {"Landscape/Layer1_Dirt.png", "Landscape/Layer1_Dirt_Normal.png"},
 	    {"Landscape/Layer2_Rock.png", "Landscape/Layer2_Rock_Normal.png"},
 	    {"Landscape/Layer3_Sand.png", "Landscape/Layer3_Sand_Normal.png"},
 	};
-	for (int32 i = 0; i < MaxLayerCount; ++i)
+	for (int32 i = 0; i < ChannelsPerWeightmap; ++i)
 	{
 		if (!Layers[i].AlbedoTexture)
 		{

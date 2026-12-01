@@ -47,7 +47,7 @@ namespace
 		return (static_cast<uint64>(Group.Material->SortID) << 47) | (static_cast<uint64>(Group.Mesh->SortID) << 31);
 	}
 
-	// 지형 전용 셰이더, Splat·레이어 텍스처 9장, Clamp/Wrap 2샘플러, 상수 버퍼로 배치를 조립한다.
+	// 지형 전용 셰이더, Splat·레이어 텍스처, 샘플러와 상수 버퍼로 배치를 조립한다.
 	bool BuildLandscapeBatch(FMeshDrawBatch& Batch, UMaterial* Material, bool bWorldNormal,
 	                         const FSceneView& View, ELightingModel LightingModel,
 	                         const void* OverrideParams, uint32 OverrideSize)
@@ -86,32 +86,30 @@ namespace
 			                                         Material->SpecularColor.Y, Material->SpecularColor.Z, std::max(1.0f, Material->Shininess));
 		}
 
-		// 실제 바인딩된 SRV 기준으로 유무 플래그를 채워 텍스처와 플래그 불일치를 막는다.
-		constexpr int32 LayerCount = 4;
-		constexpr int32 FirstNormalIndex = 1 + LayerCount;
-		constexpr uint32 FirstNormalSlot = 16;
-		Batch.Textures.Reserve(FirstNormalIndex + LayerCount);
-		Params.HasSplatMap = 0u;
+		// 조명과 버텍스 팩토리가 쓰는 슬롯을 피해서 t16부터 머티리얼 배열 순서대로 바인딩한다.
+		using FLayout = FLandscapeMaterialConstants;
+		constexpr uint32 FirstLandscapeSlot = 16;
+		Batch.Textures.Reserve(FLayout::TextureCount);
+		Params.WeightmapValidMask = 0u;
 		Params.AlbedoValidMask = 0u;
 		Params.FlipNormalY = Material->bFlipNormalY ? 1u : 0u;
-		for (int32 Index = 0; Index < FirstNormalIndex; ++Index)
+		for (int32 Index = 0; Index < FLayout::TextureCount; ++Index)
 		{
 			UTexture2D* Texture = Index < Material->Textures.Num() ? Material->Textures[Index] : nullptr;
 			const bool bValid = HasValidSRV(Texture);
-			if (Index == 0 && bValid)
-				Params.HasSplatMap = 1u;
-			else if (Index >= 1 && bValid)
-				Params.AlbedoValidMask |= (1u << (Index - 1));
-			Batch.Textures.Add({bValid ? Texture : nullptr, EShaderBindFlagBits::Pixel, static_cast<uint32>(Index)});
-		}
-		for (int32 LayerIndex = 0; LayerIndex < LayerCount; ++LayerIndex)
-		{
-			const int32 Index = FirstNormalIndex + LayerIndex;
-			UTexture2D* Texture = Index < Material->Textures.Num() ? Material->Textures[Index] : nullptr;
-			const float Encoding = GetNormalEncoding(Texture);
-			Params.LayerNormalEncodings[LayerIndex] = Encoding;
-			Batch.Textures.Add({Encoding > 0.0f ? Texture : nullptr, EShaderBindFlagBits::Pixel,
-			                    FirstNormalSlot + static_cast<uint32>(LayerIndex)});
+			if (Index >= FLayout::NormalOffset)
+			{
+				const int32 LayerIndex = Index - FLayout::NormalOffset;
+				Params.LayerNormalEncodings[LayerIndex / FLayout::ChannelsPerWeightmap][LayerIndex % FLayout::ChannelsPerWeightmap] =
+					bValid ? GetNormalEncoding(Texture) : 0.0f;
+			}
+			else if (bValid && Index >= FLayout::AlbedoOffset)
+				Params.AlbedoValidMask |= 1u << (Index - FLayout::AlbedoOffset);
+			else if (bValid)
+				Params.WeightmapValidMask |= 1u << Index;
+
+			Batch.Textures.Add({bValid ? Texture : nullptr, EShaderBindFlagBits::Pixel,
+			                    FirstLandscapeSlot + static_cast<uint32>(Index)});
 		}
 
 		std::memcpy(Batch.MaterialData.data(), &Params, sizeof(Params));

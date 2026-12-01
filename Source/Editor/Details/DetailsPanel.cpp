@@ -2113,11 +2113,15 @@ namespace
 	}
 
 	// 지형의 SplatMap을 표시하고 선택, 가져오기, 기본 맵 생성으로 교체한다.
-	bool DrawLandscapeSplatMap(ALandscapeActor& Landscape)
+	bool DrawLandscapeSplatMap(ALandscapeActor& Landscape, int32 MapIndex)
 	{
+		ImGui::PushID(MapIndex);
 		ImGui::TableNextRow();
 		ImGui::TableSetColumnIndex(0);
-		DrawPropertyGridLabel("Splat Map");
+		const int32 FirstLayer = MapIndex * ALandscapeActor::ChannelsPerWeightmap;
+		const FString Label = std::format("Splat Map {} (Layers {}-{})", MapIndex + 1, FirstLayer,
+		                                 FirstLayer + ALandscapeActor::ChannelsPerWeightmap - 1);
+		DrawPropertyGridLabel(Label.c_str());
 		ImGui::TableSetColumnIndex(1);
 
 		UTexture2D* Texture = nullptr;
@@ -2126,17 +2130,18 @@ namespace
 		if (ImGui::Button("Create Default"))
 			Texture = FEditorFileUtils::CreateDefaultSplatMap();
 		if (Texture)
-			Landscape.SetSplatMap(Texture);
+			Landscape.SetSplatMap(MapIndex, Texture);
 
-		const bool bPicked = DrawTexturePicker(Landscape.GetSplatMap(), "##SplatMap",
-		                                      [&Landscape](UTexture2D* Picked) { Landscape.SetSplatMap(Picked); });
+		const bool bPicked = DrawTexturePicker(Landscape.GetSplatMap(MapIndex), "##SplatMap",
+		                                      [&Landscape, MapIndex](UTexture2D* Picked) { Landscape.SetSplatMap(MapIndex, Picked); });
+		ImGui::PopID();
 		return Texture != nullptr || bPicked;
 	}
 
 	// RGBA 채널마다 알베도, 노멀맵, 타일 스케일을 편집한다.
 	bool DrawLandscapeLayers(ALandscapeActor& Landscape)
 	{
-		constexpr const char* LayerLabels[] = {"Layer 0 (R)", "Layer 1 (G)", "Layer 2 (B)", "Layer 3 (A)"};
+		constexpr char Channels[] = "RGBA";
 		bool bChanged = false;
 		for (int32 LayerIndex = 0; LayerIndex < ALandscapeActor::MaxLayerCount; ++LayerIndex)
 		{
@@ -2145,7 +2150,9 @@ namespace
 			ImGui::TableSetColumnIndex(0);
 			ImGui::AlignTextToFramePadding();
 			const ImGuiTreeNodeFlags Flags = ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth;
-			if (ImGui::TreeNodeEx(LayerLabels[LayerIndex], Flags))
+			const FString Label = std::format("Layer {} ({})", LayerIndex,
+			                                 Channels[LayerIndex % ALandscapeActor::ChannelsPerWeightmap]);
+			if (ImGui::TreeNodeEx(Label.c_str(), Flags))
 			{
 				const FLandscapeLayer& Layer = Landscape.GetLayer(LayerIndex);
 				++GStructIndentLevel;
@@ -2268,7 +2275,8 @@ namespace
 						ImGui::EndDisabled();
 						if (bHasHeightMap && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 							ImGui::SetTooltip("Test import is available before height data is loaded.");
-						bChanged |= DrawLandscapeSplatMap(*Landscape);
+						for (int32 MapIndex = 0; MapIndex < ALandscapeActor::WeightmapCount; ++MapIndex)
+							bChanged |= DrawLandscapeSplatMap(*Landscape, MapIndex);
 						bChanged |= DrawLandscapeLayers(*Landscape);
 					}
 					EndPropertyGridTable();

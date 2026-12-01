@@ -12,24 +12,22 @@
 #include "ForwardLightingCommon.hlsli"
 #include "VertexFactory.hlsli"
 
+#define LANDSCAPE_WEIGHTMAP_COUNT 2
+#define LANDSCAPE_CHANNELS_PER_WEIGHTMAP 4
+#define LANDSCAPE_LAYER_COUNT (LANDSCAPE_WEIGHTMAP_COUNT * LANDSCAPE_CHANNELS_PER_WEIGHTMAP)
+
 cbuffer LandscapeMaterialParams : register(b2)
 {
     float4 BaseColor;
     float4 SpecularColorShininess; // rgb: 정반사 색상, w: 광택 지수
-    float4 LayerTileScales;        // x~w: 레이어 0~3 월드 타일 스케일
-    float4 LayerNormalEncodings;   // x~w: 레이어 0~3 노멀맵 인코딩
-    uint4 LandscapeFlags;          // x: SplatMap 유무, y: Albedo 유효 비트마스크, z: 노멀 Y 반전, w: 예약
+    float4 LayerTileScales[LANDSCAPE_WEIGHTMAP_COUNT];
+    float4 LayerNormalEncodings[LANDSCAPE_WEIGHTMAP_COUNT];
+    uint4 LandscapeFlags;          // x: 유효 weightmap, y: 유효 Albedo, z: 노멀 Y 반전, w: 예약
 };
 
-Texture2D SplatMap : register(t0);
-Texture2D LayerAlbedo0 : register(t1);
-Texture2D LayerAlbedo1 : register(t2);
-Texture2D LayerAlbedo2 : register(t3);
-Texture2D LayerAlbedo3 : register(t4);
-Texture2D LayerNormal0 : register(t16);
-Texture2D LayerNormal1 : register(t17);
-Texture2D LayerNormal2 : register(t18);
-Texture2D LayerNormal3 : register(t19);
+Texture2D Weightmaps[LANDSCAPE_WEIGHTMAP_COUNT] : register(t16);
+Texture2D LayerAlbedos[LANDSCAPE_LAYER_COUNT] : register(t18);
+Texture2D LayerNormals[LANDSCAPE_LAYER_COUNT] : register(t26);
 
 SamplerState LayerSampler : register(s0); // LinearWrap: 월드 타일링 재질용
 SamplerState SplatSampler : register(s1); // LinearClamp: 전체 지형 SplatMap용
@@ -55,6 +53,11 @@ struct FLandscapeOutput
 #if !VIEW_MODE_WORLD_NORMAL
     float4 NormalRoughness : SV_Target1;
 #endif
+};
+
+struct FLandscapeWeights
+{
+    float4 Maps[LANDSCAPE_WEIGHTMAP_COUNT];
 };
 
 // 정점 보간 법선을 안전하게 정규화한다.
@@ -85,15 +88,34 @@ bool BuildLandscapeTangentBasis(float3 N, out float3 T, out float3 B)
 }
 
 // Albedo와 노멀 블렌딩에 공통으로 쓸 레이어 가중치를 읽는다.
-float4 GetLandscapeLayerWeights(float2 SplatUV)
+FLandscapeWeights GetLandscapeLayerWeights(float2 SplatUV)
 {
-    const float4 DefaultWeights = float4(1.0f, 0.0f, 0.0f, 0.0f);
-    if (LandscapeFlags.x == 0u)
-        return DefaultWeights;
+    FLandscapeWeights Weights;
+    float WeightSum = 0.0f;
+    [unroll]
+    for (uint MapIndex = 0; MapIndex < LANDSCAPE_WEIGHTMAP_COUNT; ++MapIndex)
+    {
+        Weights.Maps[MapIndex] = 0.0f;
+        if ((LandscapeFlags.x & (1u << MapIndex)) != 0u)
+            Weights.Maps[MapIndex] = Weightmaps[MapIndex].Sample(SplatSampler, SplatUV);
+        WeightSum += dot(Weights.Maps[MapIndex], 1.0f);
+    }
 
-    float4 Weights = SplatMap.Sample(SplatSampler, SplatUV);
-    float WeightSum = dot(Weights, 1.0f);
-    return WeightSum > 1.0e-5f ? Weights / WeightSum : DefaultWeights;
+    // 두 맵의 상대적인 비율을 유지하려면 합계 하나로 나눠야 한다.
+    if (WeightSum > 1.0e-5f)
+    {
+        [unroll]
+        for (uint MapIndex = 0; MapIndex < LANDSCAPE_WEIGHTMAP_COUNT; ++MapIndex)
+            Weights.Maps[MapIndex] /= WeightSum;
+    }
+    else
+    {
+        [unroll]
+        for (uint MapIndex = 0; MapIndex < LANDSCAPE_WEIGHTMAP_COUNT; ++MapIndex)
+            Weights.Maps[MapIndex] = 0.0f;
+        Weights.Maps[0].r = 1.0f;
+    }
+    return Weights;
 }
 
 // 레이어 노멀맵을 공통 탄젠트 공간의 방향으로 복원한다.
@@ -111,10 +133,10 @@ float3 SampleLandscapeLayerNormal(Texture2D LayerTexture, float2 WorldXY, float 
 }
 
 // 레이어 노멀의 가중합을 월드 공간 조명 법선으로 변환한다.
-float3 EvaluateLandscapeNormal(VS_OUT Input, float4 Weights)
+float3 EvaluateLandscapeNormal(VS_OUT Input, FLandscapeWeights Weights)
 {
     float3 N = GetLandscapeGeometryNormal(Input);
-    if (dot(LayerNormalEncodings, 1.0f) == 0.0f)
+    if (dot(LayerNormalEncodings[0] + LayerNormalEncodings[1], 1.0f) == 0.0f)
         return N;
 
     float3 T, B;
@@ -122,12 +144,17 @@ float3 EvaluateLandscapeNormal(VS_OUT Input, float4 Weights)
         return N;
 
     float2 WorldXY = Input.WorldPosition.xy;
-    float3 Blended = SampleLandscapeLayerNormal(LayerNormal0, WorldXY, LayerTileScales.x, LayerNormalEncodings.x) * Weights.r;
-    if (LandscapeFlags.x != 0u)
+    float3 Blended = 0.0f;
+    [unroll]
+    for (uint LayerIndex = 0; LayerIndex < LANDSCAPE_LAYER_COUNT; ++LayerIndex)
     {
-        Blended += SampleLandscapeLayerNormal(LayerNormal1, WorldXY, LayerTileScales.y, LayerNormalEncodings.y) * Weights.g;
-        Blended += SampleLandscapeLayerNormal(LayerNormal2, WorldXY, LayerTileScales.z, LayerNormalEncodings.z) * Weights.b;
-        Blended += SampleLandscapeLayerNormal(LayerNormal3, WorldXY, LayerTileScales.w, LayerNormalEncodings.w) * Weights.a;
+        const uint MapIndex = LayerIndex / LANDSCAPE_CHANNELS_PER_WEIGHTMAP;
+        const uint Channel = LayerIndex % LANDSCAPE_CHANNELS_PER_WEIGHTMAP;
+        if (LayerIndex == 0u || (LandscapeFlags.x & (1u << MapIndex)) != 0u)
+        {
+            Blended += SampleLandscapeLayerNormal(LayerNormals[LayerIndex], WorldXY,
+                LayerTileScales[MapIndex][Channel], LayerNormalEncodings[MapIndex][Channel]) * Weights.Maps[MapIndex][Channel];
+        }
     }
 
     float3 WorldNormal = T * Blended.x + B * Blended.y + N * Blended.z;
@@ -149,24 +176,24 @@ float3 SampleLayerAlbedo(Texture2D LayerTexture, float2 WorldXY, float TileScale
     return Result;
 }
 
-// SplatMap 가중치에 따라 4개 레이어의 Albedo를 선형 블렌딩한다.
-float3 EvaluateLandscapeAlbedo(VS_OUT Input, float4 Weights)
+// 두 SplatMap의 가중치에 따라 레이어 Albedo를 선형 블렌딩한다.
+float3 EvaluateLandscapeAlbedo(VS_OUT Input, FLandscapeWeights Weights)
 {
     float2 WorldXY = Input.WorldPosition.xy;
     float3 FallbackColor = Input.Color.rgb;
-    float3 Albedo0 = SampleLayerAlbedo(LayerAlbedo0, WorldXY, LayerTileScales.x, 1u, FallbackColor);
-
-    if (LandscapeFlags.x == 0u)
-        return Albedo0;
-
-    float3 Albedo1 = SampleLayerAlbedo(LayerAlbedo1, WorldXY, LayerTileScales.y, 2u, FallbackColor);
-    float3 Albedo2 = SampleLayerAlbedo(LayerAlbedo2, WorldXY, LayerTileScales.z, 4u, FallbackColor);
-    float3 Albedo3 = SampleLayerAlbedo(LayerAlbedo3, WorldXY, LayerTileScales.w, 8u, FallbackColor);
-
-    return Weights.r * Albedo0
-         + Weights.g * Albedo1
-         + Weights.b * Albedo2
-         + Weights.a * Albedo3;
+    float3 Blended = 0.0f;
+    [unroll]
+    for (uint LayerIndex = 0; LayerIndex < LANDSCAPE_LAYER_COUNT; ++LayerIndex)
+    {
+        const uint MapIndex = LayerIndex / LANDSCAPE_CHANNELS_PER_WEIGHTMAP;
+        const uint Channel = LayerIndex % LANDSCAPE_CHANNELS_PER_WEIGHTMAP;
+        if (LayerIndex == 0u || (LandscapeFlags.x & (1u << MapIndex)) != 0u)
+        {
+            Blended += SampleLayerAlbedo(LayerAlbedos[LayerIndex], WorldXY,
+                LayerTileScales[MapIndex][Channel], 1u << LayerIndex, FallbackColor) * Weights.Maps[MapIndex][Channel];
+        }
+    }
+    return Blended;
 }
 #endif
 
@@ -203,7 +230,7 @@ VS_OUT Landscape_VS(FVertexFactoryInput Input)
 FLandscapeOutput Landscape_PS(VS_OUT Input)
 {
     FLandscapeOutput Output;
-    float4 Weights = GetLandscapeLayerWeights(Input.SplatUV);
+    FLandscapeWeights Weights = GetLandscapeLayerWeights(Input.SplatUV);
     float3 ShadingNormal = EvaluateLandscapeNormal(Input, Weights);
 
 #if VIEW_MODE_WORLD_NORMAL
