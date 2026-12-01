@@ -1,4 +1,6 @@
 #include "EnginePCH.h"
+#include "Engine/EngineTypes.h"
+#include "Core/NameTypes.h"
 #include "EngineBaseTypes.h"
 
 #include "GameFramework/Actor.h"
@@ -154,4 +156,47 @@ void FTickTaskManager::FlushPendingRemovals()
 		Group.SetNum(Write, false);
 	}
 	bHasPendingRemovals = false;
+}
+
+FURL::FURL(const FURL* Base, const FString& TextURL, ETravelType Type)
+{
+	if (Base && Type != TRAVEL_Absolute)
+		Op = Base->Op;
+	if (Base && Type == TRAVEL_Relative)
+	{
+		Map = Base->Map;
+		Portal = Base->Portal;
+	}
+
+	const size_t MapEnd = TextURL.find_first_of("?#");
+	if (MapEnd != 0 && !TextURL.empty())
+	{
+		Map = TextURL.substr(0, MapEnd);
+		Portal.clear();
+	}
+
+	for (size_t Start = MapEnd; Start != FString::npos;)
+	{
+		const size_t End = TextURL.find_first_of("?#", Start + 1);
+		FString Part = TextURL.substr(Start + 1, End == FString::npos ? End : End - Start - 1);
+		if (TextURL[Start] == '#')
+			Portal = std::move(Part);
+		else if (!Part.empty())
+		{
+			const bool bRemove = Part.front() == '-';
+			if (bRemove)
+				Part.erase(0, 1);
+			const FName Key(Part.substr(0, Part.find('=')));
+			for (int32 Index = Op.Num() - 1; Index >= 0; --Index)
+				if (FName(Op[Index].substr(0, Op[Index].find('='))) == Key)
+					Op.RemoveAt(Index);
+			if (!bRemove && !Key.IsNone())
+				Op.Add(std::move(Part));
+		}
+		Start = End;
+	}
+
+	// Only local scene URLs are understood by this engine.
+	Valid = !Map.empty() && Map.find("://") == FString::npos &&
+	        Map.find_first_of("\r\n") == FString::npos;
 }

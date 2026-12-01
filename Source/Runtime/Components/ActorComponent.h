@@ -17,7 +17,9 @@ public:
 	UActorComponent() { PrimaryComponentTick.Target = this; }
 	virtual ~UActorComponent() override;
 
-	virtual void InitializeComponent() { bIsInitialized = true; }
+	virtual void InitializeComponent() { bHasBeenInitialized = true; }
+	virtual void UninitializeComponent() { bHasBeenInitialized = false; }
+	bool HasBeenInitialized() const { return bHasBeenInitialized; }
 	virtual void BeginPlay() {};
 	void BeginPlayComponent();
 	virtual void EndPlay() {}
@@ -116,7 +118,7 @@ private:
 	bool bHiddenInDetails = false;
 	bool bIsActive = false;
 	bool bRegistered = false;
-	bool bIsInitialized = false;
+	bool bHasBeenInitialized = false;
 	bool bHasBegunPlay = false;
 
 	UWorld* WorldPrivate = nullptr;

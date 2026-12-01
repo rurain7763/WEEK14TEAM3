@@ -7,6 +7,9 @@
 
 class UWorld;
 class AActor;
+class APawn;
+class APlayerController;
+class AWorldSettings;
 
 UCLASS()
 class ULevel : public UObject
@@ -21,10 +24,15 @@ public:
 	void SetWorld(UWorld* InWorld) { OwningWorld = InWorld; }
 
 	const TArray<AActor*>& GetActors() const { return Actors; }
+	AWorldSettings* GetWorldSettings() const { return WorldSettings; }
 	uint32 GetActorNum() const { return Actors.Num(); }
 
 	void AddActor(AActor* Actor);
+	void RemoveActor(AActor* Actor);
 	void ClearActors();
+	void RegisterActorForAutoReceiveInput(APawn* Pawn);
+	void PushPendingAutoReceiveInput(APlayerController* PlayerController);
+	void RouteActorInitialize();
 
 	using Super::Serialize;
 	virtual void Serialize(FStructuredArchive::FRecord Record) override;
@@ -34,8 +42,9 @@ public:
 private:
 	UWorld* OwningWorld = nullptr;
 	TArray<AActor*> Actors;
+	TArray<APawn*> PendingAutoReceiveInputActors;
 
-	// AWorldSettings* WorldSettings = nullptr;
+	AWorldSettings* WorldSettings = nullptr;
 
 	bool bIsVisible = true;
 

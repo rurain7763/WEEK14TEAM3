@@ -188,7 +188,7 @@ void UCameraComponent::GetCameraView(float DeltaTime, FMinimalViewInfo& OutPOV) 
 		if (const APawn* Pawn = Cast<APawn>(GetOwner()))
 		{
 			if (const APlayerController* PC = Pawn->GetController())
-				OutPOV.Rotation = PC->ControlRotation;
+				OutPOV.Rotation = PC->GetControlRotation();
 		}
 	}
 

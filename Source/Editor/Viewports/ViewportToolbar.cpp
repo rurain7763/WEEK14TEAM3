@@ -1,4 +1,5 @@
 #include "EnginePCH.h"
+#include "GameFramework/PlayerStart.h"
 #include "Editor/EditorUI/EditorStyle.h"
 #include "Editor/Viewports/ViewportsPanel.h"
 #include "Editor/Viewports/ViewportToolbarWidgets.h"
@@ -518,6 +519,7 @@ void FViewportsPanel::DrawSpawnMenu(FEditorViewportClient& Client)
 	ImGui::SeparatorText("Basic");
 	Spawn("Camera", ACameraActor::StaticClass());
 	Spawn("Character", ACharacter::StaticClass());
+	Spawn("Player Start", APlayerStart::StaticClass());
 	Spawn("Text", ATextRenderActor::StaticClass());
 	ImGui::SeparatorText("Meshes");
 	Spawn("Skeletal Mesh", ASkeletalMeshActor::StaticClass());

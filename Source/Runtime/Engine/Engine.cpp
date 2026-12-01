@@ -1,14 +1,31 @@
 #include "EnginePCH.h"
 #include "Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/GameSettings.h"
+#include "NavigationSystem/NavigationSystemBase.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Level.h"
-#include "Camera/CameraActor.h"
+#include "Core/Misc/Paths.h"
 #include "Audio/AudioDevice.h"
 
 #include "Serialization/JsonArchive.h"
 
 UEngine* GEngine = nullptr;
+
+namespace
+{
+	FString ResolveMapPath(const FString& MapName)
+	{
+		if (MapName.find_first_of("/\\") != FString::npos)
+			return MapName;
+		const bool bHasExtension = MapName.ends_with(".scene");
+		return FPaths::ToUtf8(FPaths::ProjectScenesDir() / (MapName + (bHasExtension ? "" : ".scene")));
+	}
+}
 
 bool UEngine::Init()
 {
@@ -40,16 +57,18 @@ void UEngine::ShutdownAudioDevice()
 FWorldContext& UEngine::CreateNewWorldContext(EWorldType WorldType)
 {
 	FWorldContext* NewWorldContext = new FWorldContext();
-	WorldContextlist.Add(NewWorldContext);
+	WorldList.Add(NewWorldContext);
 	NewWorldContext->WorldType = WorldType;
-	NewWorldContext->ContextHandle = FName();
+	NewWorldContext->ContextHandle = FName("WorldContext_" + std::to_string(NextWorldContextHandle++));
 
 	return *NewWorldContext;
 }
 
 FWorldContext* UEngine::GetWorldContextFromWorld(const UWorld* InWorld)
 {
-	for (FWorldContext& WorldContext : WorldContextlist)
+	if (!InWorld)
+		return nullptr;
+	for (FWorldContext& WorldContext : WorldList)
 	{
 		if (WorldContext.World() == InWorld)
 		{
@@ -61,7 +80,7 @@ FWorldContext* UEngine::GetWorldContextFromWorld(const UWorld* InWorld)
 
 FWorldContext* UEngine::GetWorldContextFromType(EWorldType WorldType)
 {
-	for (FWorldContext& Context : WorldContextlist)
+	for (FWorldContext& Context : WorldList)
 		if (Context.WorldType == WorldType)
 			return &Context;
 	return nullptr;
@@ -69,7 +88,7 @@ FWorldContext* UEngine::GetWorldContextFromType(EWorldType WorldType)
 
 FWorldContext* UEngine::GetWorldContextFromPIEInstance(int32 PIEInstance)
 {
-	for (FWorldContext& Context : WorldContextlist)
+	for (FWorldContext& Context : WorldList)
 		if (Context.WorldType == EWorldType::PIE && Context.PIEInstance == PIEInstance)
 			return &Context;
 	return nullptr;
@@ -77,7 +96,7 @@ FWorldContext* UEngine::GetWorldContextFromPIEInstance(int32 PIEInstance)
 
 UWorld* UEngine::GetEditorWorld() const
 {
-	for (const FWorldContext& Context : WorldContextlist)
+	for (const FWorldContext& Context : WorldList)
 		if (Context.WorldType == EWorldType::Editor)
 			return Context.World();
 	return nullptr;
@@ -85,111 +104,259 @@ UWorld* UEngine::GetEditorWorld() const
 
 UWorld* UEngine::CreatePIEWorldByDuplication(FWorldContext& Context, UWorld* SourceWorld)
 {
-	UWorld* World = UWorld::GetDuplicatedWorldForPIE(SourceWorld);
-	if (World)
-		Context.SetCurrentWorld(World);
-	return World;
+	return UWorld::GetDuplicatedWorldForPIE(SourceWorld);
 }
 
-void UEngine::DestroyWorldContext(UWorld* InWorld)
+bool UEngine::PostCreatePIEWorld(UWorld* World)
 {
-	for (int32 idx = 0; idx < WorldContextlist.Num(); ++idx)
+	return World->InitWorld();
+}
+
+bool UEngine::CreateGameViewport(FWorldContext& Context)
+{
+	Context.GameViewport = MakeShared<FGameViewportClient>();
+	Context.GameViewport->Init(Context, Context.OwningGameInstance);
+	return Context.GameViewport->SetupInitialLocalPlayer() != nullptr;
+}
+
+void UEngine::DestroyWorldContext(FWorldContext& Context)
+{
+	for (int32 Index = 0; Index < WorldList.Num(); ++Index)
 	{
-		if (WorldContextlist[idx].World() == InWorld)
+		if (&WorldList[Index] == &Context)
 		{
-			const EWorldType ContextType = WorldContextlist[idx].WorldType;
-			if (WorldContextlist[idx].GameViewport)
-			{
-				WorldContextlist[idx].GameViewport->LostFocus();
-				WorldContextlist[idx].GameViewport->Reset();
-			}
-			if (WorldContextlist[idx].OwningGameInstance)
-			{
-				UGameInstance* Instance = WorldContextlist[idx].OwningGameInstance;
-				Instance->Shutdown();
-				delete Instance;
-			}
-			WorldContextlist[idx].SetCurrentWorld(nullptr);
-			WorldContextlist.RemoveAt(idx);
-			if (
-			    ContextType == EWorldType::PIE ||
-			    ContextType == EWorldType::Game ||
-			    ContextType == EWorldType::EditorPreview)
-			{
-				if (MainAudioDevice)
-					MainAudioDevice->Flush(InWorld);
-				DestroyWorld(InWorld);
-			}
-			break;
+			Context.SetCurrentWorld(nullptr);
+			WorldList.RemoveAt(Index);
+			return;
 		}
 	}
 }
 
-void UEngine::DestroyWorld(UWorld* InWorld)
+void UEngine::DestroyLocalPlayerActors(FWorldContext& Context)
+{
+	UWorld* World = Context.World();
+	UGameInstance* GameInstance = Context.OwningGameInstance;
+	if (!World || !GameInstance)
+		return;
+
+	for (ULocalPlayer* LocalPlayer : GameInstance->GetLocalPlayers())
+		if (APlayerController* PlayerController = LocalPlayer->GetPlayerController(World))
+		{
+			World->DestroyActor(PlayerController->GetPawn());
+			World->DestroyActor(PlayerController);
+			LocalPlayer->SetPlayerController(nullptr);
+		}
+}
+
+void UEngine::ShutdownWorld(FWorldContext& Context, EEndPlayReason::Type EndPlayReason)
+{
+	UWorld* World = Context.World();
+	if (World)
+		World->BeginTearingDown();
+
+	const bool bEndingPIE = EndPlayReason == EEndPlayReason::EndPlayInEditor;
+	if (bEndingPIE)
+	{
+		if (Context.GameViewport)
+			Context.GameViewport->Reset();
+		DestroyLocalPlayerActors(Context);
+	}
+	if (World)
+		World->EndPlay(EndPlayReason);
+	if (!bEndingPIE && Context.GameViewport)
+		Context.GameViewport->Reset();
+
+	UGameInstance* GameInstance = Context.OwningGameInstance;
+	if (GameInstance)
+		GameInstance->Shutdown();
+	Context.GameViewport.reset();
+	CleanupWorld(Context);
+	Context.OwningGameInstance = nullptr;
+	delete GameInstance;
+	DestroyWorldContext(Context);
+}
+
+void UEngine::CleanupWorld(FWorldContext& Context)
+{
+	if (UWorld* World = Context.World())
+	{
+		World->CleanupWorld();
+		if (MainAudioDevice)
+			MainAudioDevice->Flush(World);
+		Context.SetCurrentWorld(nullptr);
+		delete World;
+	}
+}
+
+void UEngine::DestroyWorld(UWorld* InWorld, EEndPlayReason::Type EndPlayReason)
 {
 	if (!InWorld)
 		return;
-	ACameraActor* Camera = InWorld->GetMainCamera();
-	const bool bOwnsCamera = Camera && !Camera->GetLevel();
-	InWorld->SetMainCamera(nullptr);
-	InWorld->ClearWorld();
-	// UE: CleanupWorld → SetNavigationSystem(nullptr). 컴포넌트가 모두 해제된 뒤 옥트리와 대기열을 버리고 지운다.
-	InWorld->SetNavigationSystem(nullptr);
-	for (ULevel* Level : InWorld->GetLevels())
-		delete Level;
-	if (bOwnsCamera)
-		delete Camera;
+
+	InWorld->BeginTearingDown();
+	InWorld->EndPlay(EndPlayReason);
+	if (FWorldContext* Context = GetWorldContextFromWorld(InWorld))
+	{
+		CleanupWorld(*Context);
+		return;
+	}
+	InWorld->CleanupWorld();
+	if (MainAudioDevice)
+		MainAudioDevice->Flush(InWorld);
 	delete InWorld;
 }
 
-void UEngine::SetClientTravel(UWorld* InWorld, const FString& MapPath)
+void UEngine::SetClientTravel(UWorld* InWorld, const FString& NextURL, ETravelType InTravelType)
 {
+	if (!InWorld || !InWorld->IsGameWorld() || InWorld->IsTearingDown())
+		return;
+
 	if (FWorldContext* Context = GetWorldContextFromWorld(InWorld))
-		Context->TravelURL = MapPath;
+	{
+		Context->TravelURL = NextURL;
+		Context->TravelType = InTravelType;
+	}
 }
 
 void UEngine::TickWorldTravel(FWorldContext& Context)
 {
 	if (Context.TravelURL.empty())
 		return;
-	const FString MapPath = Context.TravelURL;
-	Context.TravelURL.clear();
-	LoadMap(Context, MapPath);
+
+	if (UWorld* World = Context.World())
+		if (AGameModeBase* GameMode = World->GetAuthGameMode())
+			GameMode->StartToLeaveMap();
+
+	const FURL URL(&Context.LastURL, Context.TravelURL, Context.TravelType);
+	FString Error;
+	if (!Browse(Context, URL, Error))
+	{
+		KRS_LOG(Error, "Client travel to '{}' failed: {}", URL.Map, Error);
+		if (!Context.World())
+			BrowseToDefaultMap(Context);
+	}
 }
 
-bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath)
+bool UEngine::Browse(FWorldContext& Context, FURL URL, FString& Error)
 {
-	// 새 월드를 먼저 읽는다. 파일이 없거나 깨졌으면 지금 월드를 그대로 둔다.
-	UWorld* NewWorld = UWorld::CreateWorld(Context.WorldType, true);
-	if (!NewWorld)
-		return false;
-	if (!FJsonArchive::LoadWorld(NewWorld, MapPath))
+	Context.TravelURL.clear();
+	if (!URL.Valid || !Context.OwningGameInstance ||
+	    (Context.WorldType != EWorldType::Game && Context.WorldType != EWorldType::PIE))
 	{
-		KRS_LOG(Error, "Failed to load map: {}", MapPath);
+		Error = "Invalid local map URL or world context.";
+		return false;
+	}
+	return LoadMap(Context, URL, Error);
+}
+
+bool UEngine::MakeSureMapNameIsValid(const FString& MapName) const
+{
+	const FString MapPath = ResolveMapPath(MapName);
+	std::error_code Error;
+	return std::filesystem::is_regular_file(FPaths::FromUtf8(FPaths::ResolveContentPath(MapPath)), Error);
+}
+
+void UEngine::BrowseToDefaultMap(FWorldContext& Context)
+{
+	const FURL URL(nullptr, FGameMapsSettings::Load().GetGameDefaultMap(), TRAVEL_Absolute);
+	FString Error;
+	if (!Browse(Context, URL, Error))
+	{
+		KRS_LOG(Error, "Failed to load default map '{}': {}", URL.Map, Error);
+		// Keep the context usable when even the configured default map cannot be opened.
+		Context.SetCurrentWorld(UWorld::CreateWorld(Context.WorldType, false));
+		if (Context.GameViewport)
+			Context.GameViewport->SetWorld(Context.World());
+		PostLoadMap(Context);
+	}
+}
+
+bool UEngine::LoadMap(FWorldContext& Context, const FURL& URL, FString& Error)
+{
+	if (UWorld* OldWorld = Context.World())
+	{
+		PreLoadMap(Context);
+		OldWorld->BeginTearingDown();
+		if (Context.GameViewport)
+		{
+			Context.GameViewport->ClearViewportWidgets();
+			Context.GameViewport->SetWorld(nullptr);
+		}
+
+		DestroyLocalPlayerActors(Context);
+		OldWorld->EndPlay(EEndPlayReason::LevelTransition);
+		CleanupWorld(Context);
+	}
+
+	const FString MapPath = ResolveMapPath(URL.Map);
+	UWorld* NewWorld = UWorld::CreateWorld(Context.WorldType, true, NAME_None, nullptr, true);
+	if (!NewWorld || !FJsonArchive::LoadWorld(NewWorld, MapPath))
+	{
 		DestroyWorld(NewWorld);
+		Error = "Unable to read the scene file.";
 		return false;
 	}
 
-	PreLoadMap(Context);
+	NewWorld->SetGameInstance(Context.OwningGameInstance);
+	Context.SetCurrentWorld(NewWorld);
+	if (Context.GameViewport)
+		Context.GameViewport->SetWorld(NewWorld);
+
+	const bool bInitialized = Context.WorldType == EWorldType::PIE
+	    ? PostCreatePIEWorld(NewWorld)
+	    : NewWorld->InitWorld();
+	if (bInitialized && NewWorld->SetGameMode(URL))
+	{
+		NewWorld->InitializeActorsForPlay(URL);
+		FNavigationSystem::AddNavigationSystemToWorld(*NewWorld);
+		Context.LastURL = URL;
+
+		bool bSpawnedPlayers = true;
+		for (ULocalPlayer* LocalPlayer : Context.OwningGameInstance->GetLocalPlayers())
+		{
+			if (!LocalPlayer->SpawnPlayActor(URL, NewWorld))
+			{
+				bSpawnedPlayers = false;
+				break;
+			}
+		}
+		if (bSpawnedPlayers)
+		{
+			NewWorld->BeginPlay();
+			PostLoadMap(Context);
+			KRS_LOG(Info, "Map loaded: {}", MapPath);
+			return true;
+		}
+	}
+
 	if (Context.GameViewport)
 	{
 		Context.GameViewport->ClearViewportWidgets();
 		Context.GameViewport->SetWorld(nullptr);
 	}
+	NewWorld->BeginTearingDown();
+	DestroyLocalPlayerActors(Context);
+	NewWorld->EndPlay(EEndPlayReason::LevelTransition);
+	CleanupWorld(Context);
+	Error = "Unable to initialize the destination world.";
+	return false;
+}
 
-	DestroyWorld(Context.World());
-
-	Context.SetCurrentWorld(NewWorld);
-	if (Context.GameViewport)
-		Context.GameViewport->SetWorld(NewWorld);
-	NewWorld->BeginPlay();
-	PostLoadMap(Context);
-
-	KRS_LOG(Info, "Map loaded: {}", MapPath);
-	return true;
+void FWorldContext::AddRef(UWorld*& WorldPtr)
+{
+	if (!ExternalReferences.Contains(&WorldPtr))
+		ExternalReferences.Add(&WorldPtr);
+	WorldPtr = ThisCurrentWorld;
 }
 
 void FWorldContext::SetCurrentWorld(UWorld* World)
 {
+	UWorld* OldWorld = ThisCurrentWorld;
+	for (UWorld** WorldPtr : ExternalReferences)
+		if (*WorldPtr == OldWorld)
+			*WorldPtr = World;
+
 	ThisCurrentWorld = World;
+	if (OwningGameInstance)
+		OwningGameInstance->OnWorldChanged(OldWorld, ThisCurrentWorld);
 }

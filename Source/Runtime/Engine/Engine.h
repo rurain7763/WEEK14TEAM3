@@ -24,6 +24,10 @@ struct FWorldContext
 	TSharedPtr<FGameViewportClient> GameViewport;
 
 	FString TravelURL;
+	ETravelType TravelType = TRAVEL_Absolute;
+	FURL LastURL;
+
+	void AddRef(UWorld*& WorldPtr);
 
 	void SetCurrentWorld(UWorld* World);
 
@@ -39,6 +43,7 @@ struct FWorldContext
 
 private:
 	UWorld* ThisCurrentWorld = nullptr;
+	TArray<UWorld**> ExternalReferences;
 };
 
 class FEngineLoop;
@@ -88,17 +93,17 @@ public:
 	FWorldContext* GetWorldContextFromPIEInstance(int32 PIEInstance);
 	UWorld* GetEditorWorld() const;
 	virtual UWorld* CreatePIEWorldByDuplication(FWorldContext& Context, UWorld* SourceWorld);
-	// PIE 컨텍스트는 게임 인스턴스와 복제 월드까지 함께 정리한다.
-	void DestroyWorldContext(UWorld* InWorld);
+	// Unregister the context after its world and session have been released.
+	void DestroyWorldContext(FWorldContext& Context);
+	void DestroyWorld(UWorld* InWorld, EEndPlayReason::Type EndPlayReason = EEndPlayReason::Destroyed);
 
-	// 레벨 전환. UE의 SetClientTravel → TickWorldTravel → LoadMap 흐름을 따른다.
-	// 월드 Tick 도중 월드를 지우지 않도록 요청만 기록하고 다음 Tick 시작에 연다.
-	void SetClientTravel(UWorld* InWorld, const FString& MapPath);
+	// Travel is processed before the next world tick.
+	void SetClientTravel(UWorld* InWorld, const FString& NextURL, ETravelType InTravelType);
 	void TickWorldTravel(FWorldContext& Context);
-	// 컨텍스트와 게임 인스턴스는 두고 월드만 씬 파일로 바꾼다. 읽기에 실패하면 지금 월드를 유지한다.
-	bool LoadMap(FWorldContext& Context, const FString& MapPath);
-	// 월드 하나를 정리하고 지운다. DestroyWorldContext와 LoadMap이 같이 쓴다.
-	void DestroyWorld(UWorld* InWorld);
+	bool Browse(FWorldContext& Context, FURL URL, FString& Error);
+	bool MakeSureMapNameIsValid(const FString& MapName) const;
+	bool LoadMap(FWorldContext& Context, const FURL& URL, FString& Error);
+	virtual bool PostCreatePIEWorld(UWorld* World);
 
 	FAudioDevice* GetMainAudioDevice() const { return MainAudioDevice; }
 	void InitializeAudioDevice(); // UE UEngine::InitializeAudioDeviceManager
@@ -108,17 +113,23 @@ public:
 	FEngineLoop& GetEngineLoop() const { return *EngineLoop; }
 
 protected:
-	// 맵 교체 직전·직후 알림. 에디터는 PIE 월드 포인터와 패널을 여기서 갱신한다.
+	// Map hooks for editor presentation. SetCurrentWorld synchronizes the PlayWorld pointer.
 	virtual void PreLoadMap(FWorldContext& Context) {}
 	virtual void PostLoadMap(FWorldContext& Context) {}
 
+	bool CreateGameViewport(FWorldContext& Context);
+	void ShutdownWorld(FWorldContext& Context, EEndPlayReason::Type EndPlayReason);
+	void DestroyLocalPlayerActors(FWorldContext& Context);
+
 	FAudioDevice* MainAudioDevice = nullptr;
 
-	TIndirectArray<FWorldContext> WorldContextlist;
+	TIndirectArray<FWorldContext> WorldList;
 	// UWorld* World = nullptr;
 	int32 NextWorldContextHandle = 0;
 
 private:
+	void BrowseToDefaultMap(FWorldContext& Context);
+	void CleanupWorld(FWorldContext& Context);
 	FEngineLoop* EngineLoop = nullptr;
 };
 

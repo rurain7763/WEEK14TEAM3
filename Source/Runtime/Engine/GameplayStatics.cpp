@@ -1,33 +1,31 @@
 #include "EnginePCH.h"
 #include "GameplayStatics.h"
-#include "Core/Misc/Paths.h"
 
 #include "Audio/AudioDevice.h"
 
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 
-FString UGameplayStatics::ResolveLevelPath(const FString& LevelName)
-{
-	// 경로가 들어 있으면 그대로 쓴다.
-	if (LevelName.find('/') != FString::npos || LevelName.find('\\') != FString::npos)
-		return LevelName;
-	constexpr const char* Ext = ".scene";
-	const bool bHasExt = LevelName.size() >= 6 && LevelName.compare(LevelName.size() - 6, 6, Ext) == 0;
-	return FPaths::ToUtf8(FPaths::ProjectScenesDir() / (LevelName + (bHasExt ? "" : Ext)));
-}
-
-void UGameplayStatics::OpenLevel(UWorld* World, const FString& LevelName)
+void UGameplayStatics::OpenLevel(UWorld* World, const FString& LevelName, bool bAbsolute, const FString& Options)
 {
 	if (!GEngine || !World || LevelName.empty())
 		return;
-	GEngine->SetClientTravel(World, ResolveLevelPath(LevelName));
+	FString TravelURL = LevelName;
+	if (!Options.empty())
+		TravelURL += "?" + Options;
+	const ETravelType TravelType = bAbsolute ? TRAVEL_Absolute : TRAVEL_Relative;
+	if (const FWorldContext* Context = GEngine->GetWorldContextFromWorld(World); Context && World->IsGameWorld())
+	{
+		const FURL TestURL(&Context->LastURL, TravelURL, TravelType);
+		if (TestURL.Valid && !GEngine->MakeSureMapNameIsValid(TestURL.Map))
+			KRS_LOG(Warning, "OpenLevel: map '{}' does not exist.", TestURL.Map);
+		GEngine->SetClientTravel(World, TravelURL, TravelType);
+	}
 }
 
 UGameInstance* UGameplayStatics::GetGameInstance(const UWorld* World)
 {
-	FWorldContext* Context = GEngine ? GEngine->GetWorldContextFromWorld(World) : nullptr;
-	return Context ? Context->OwningGameInstance : nullptr;
+	return World ? World->GetGameInstance() : nullptr;
 }
 
 void UGameplayStatics::PlaySound2D(const UWorld* World, USoundBase* Sound, float VolumeMultiplier,

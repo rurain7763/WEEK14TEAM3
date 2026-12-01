@@ -1,10 +1,24 @@
 #include "EnginePCH.h"
 #include "GameFramework/Pawn.h"
 #include "Components/PawnMovementComponent.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 
 APawn::APawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
+}
+
+void APawn::PreInitializeComponents()
+{
+	Super::PreInitializeComponents();
+	if (AutoPossessPlayer != EAutoReceiveInput::Player0)
+		return;
+	if (APlayerController* PlayerController = GetWorld()->GetPlayerController())
+		PlayerController->Possess(this);
+	else
+		GetWorld()->GetPersistentLevel()->RegisterActorForAutoReceiveInput(this);
 }
 
 void APawn::AddMovementInput(const FVector& WorldDirection, float ScaleValue)

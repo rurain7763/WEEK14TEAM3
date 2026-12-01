@@ -80,7 +80,7 @@ FPhysXVehicleManager* UWheeledVehicleMovementComponent::GetVehicleManager() cons
 bool UWheeledVehicleMovementComponent::ShouldCreatePhysicsState() const
 {
 	const UWorld* World = GetWorld();
-	return World && World->IsGameWorld() && World->HasBegunPlay() && GetVehicleManager();
+	return World && World->IsGameWorld() && World->IsPhysicsActive() && GetVehicleManager();
 }
 
 bool UWheeledVehicleMovementComponent::OnCreatePhysicsState()

@@ -6,12 +6,23 @@
 class APlayerController;
 class UPawnMovementComponent;
 
+UENUM()
+enum class EAutoReceiveInput : uint8
+{
+	Disabled,
+	Player0,
+};
+
 UCLASS()
 class APawn : public AActor
 {
 	GENERATED_BODY()
 public:
 	APawn();
+	void PreInitializeComponents() override;
+
+	UPROPERTY(EditAnywhere)
+	EAutoReceiveInput AutoPossessPlayer = EAutoReceiveInput::Disabled;
 
 	// UE 규칙: MovementComponent가 있으면 그쪽(AddInputVector)으로, 없으면 Pawn의 ControlInputVector에 누적한다.
 	// 누적값은 MovementComponent(또는 Pawn 자신)가 Tick에서 Consume해서 쓴다.

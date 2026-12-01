@@ -139,7 +139,7 @@ FRotator USpringArmComponent::GetTargetRotation() const
 		{
 			if (APlayerController* PC = Pawn->GetController())
 			{
-				R = PC->ControlRotation;
+				R = PC->GetControlRotation();
 			}
 		}
 	}

@@ -16,7 +16,7 @@ class UWorld;
 class UUserWidget;
 class UWidget;
 class UGameInstance;
-class UEngine;
+class ULocalPlayer;
 class UCameraComponent;
 class FRenderer;
 class FUIRenderer;
@@ -37,7 +37,8 @@ public:
 	virtual ~FGameViewportClient() override = default;
 
 	// 월드 및 게임 인스턴스 초기화
-	void Init(FWorldContext& InWorldContext, UEngine* InEngine);
+	void Init(FWorldContext& InWorldContext, UGameInstance* OwningGameInstance);
+	ULocalPlayer* SetupInitialLocalPlayer();
 
 	virtual UWorld* GetWorld() const override;
 
@@ -120,7 +121,6 @@ private:
 
 	UWorld* World = nullptr;
 	UGameInstance* GameInstance = nullptr;
-	UEngine* Engine = nullptr;
 	UCameraComponent* CameraComponent = nullptr;
 
 	// 렌더 타깃 버퍼

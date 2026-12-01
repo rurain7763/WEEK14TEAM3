@@ -16,16 +16,12 @@ class UGameEngine : public UEngine
 public:
 	FEngineConfig GetConfig() const override;
 
-	// 설정을 읽고 UI 렌더러를 만든다. 월드는 아직 없다.
+	// Prepare the game instance, placeholder world and viewport.
 	bool Init() override;
 	// 시작 맵을 열고 BeginPlay를 호출한다.
 	bool Start() override;
 	void Tick(float DeltaTime) override;
 	void PreExit() override;
-
-	// 첫 맵: 컨텍스트와 게임 인스턴스를 만들고 씬 파일로 Game 월드를 연다.
-	// 이후 전환은 UGameplayStatics::OpenLevel → UEngine::LoadMap으로 간다.
-	bool OpenStartupMap(const FString& MapPath);
 
 private:
 	void DispatchInput(FGameViewportClient& Viewport, float DeltaTime);

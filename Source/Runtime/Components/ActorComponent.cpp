@@ -49,7 +49,7 @@ void UActorComponent::BeginPlayComponent()
 {
 	if (!IsRegistered() || !WorldPrivate || !WorldPrivate->HasBegunPlay())
 		return;
-	if (!bIsInitialized)
+	if (!bHasBeenInitialized)
 		InitializeComponent();
 	RegisterComponentTickFunctions(true);
 	if (bHasBegunPlay)
@@ -67,9 +67,8 @@ void UActorComponent::EndPlayComponent()
 {
 	if (!bHasBegunPlay)
 		return;
-	EndPlay();
-	DestroyPhysicsState();
 	bHasBegunPlay = false;
+	EndPlay();
 }
 
 void UActorComponent::Activate(bool bReset)
@@ -154,7 +153,7 @@ void UActorComponent::RegisterComponentWithWorld(UWorld* InWorld)
 
 	WorldPrivate = InWorld;
 	ExecuteRegisterEvents();
-	if (AActor* MyOwner = GetOwner(); MyOwner && MyOwner->HasBegunPlay())
+	if (AActor* MyOwner = GetOwner(); MyOwner && MyOwner->HasActorBegunPlay())
 		BeginPlayComponent();
 }
 

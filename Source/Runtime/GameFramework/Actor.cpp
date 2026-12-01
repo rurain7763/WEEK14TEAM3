@@ -73,13 +73,14 @@ void AActor::BeginPlay()
 	// BeginPlay 도중 컴포넌트가 추가될 수 있어 복사본을 돈다.
 	const TArray<UActorComponent*> Begun = Components;
 	for (UActorComponent* Component : Begun)
-		if (Component && !Cast<UScriptComponent>(Component))
+		if (!IsActorBeingDestroyed() && Component && Components.Contains(Component) && !Cast<UScriptComponent>(Component))
 			Component->BeginPlayComponent();
 
-	RegisterAllActorTickFunctions(true);
+	if (!IsActorBeingDestroyed())
+		RegisterAllActorTickFunctions(true);
 
 	for (UActorComponent* Component : Begun)
-		if (Component && Cast<UScriptComponent>(Component))
+		if (!IsActorBeingDestroyed() && Component && Components.Contains(Component) && Cast<UScriptComponent>(Component))
 			Component->BeginPlayComponent();
 }
 
@@ -88,11 +89,35 @@ void AActor::TickActor(float DeltaTime)
 	Tick(DeltaTime);
 }
 
-void AActor::EndPlay()
+void AActor::InitializeComponents()
 {
+	const TArray<UActorComponent*> InitialComponents = Components;
+	for (UActorComponent* Component : InitialComponents)
+		if (Component && Components.Contains(Component) && Component->IsRegistered() && !Component->HasBeenInitialized())
+			Component->InitializeComponent();
+}
+
+void AActor::UninitializeComponents()
+{
+	const TArray<UActorComponent*> InitialComponents = Components;
+	for (UActorComponent* Component : InitialComponents)
+		if (Component && Components.Contains(Component) && Component->HasBeenInitialized())
+			Component->UninitializeComponent();
+}
+
+void AActor::RouteEndPlay(EEndPlayReason::Type EndPlayReason)
+{
+	if (HasActorBegunPlay())
+		EndPlay(EndPlayReason);
+	UninitializeComponents();
+}
+
+void AActor::EndPlay(EEndPlayReason::Type EndPlayReason)
+{
+	bHasBegunPlay = false;
 	const TArray<UActorComponent*> Ending = Components;
 	for (UActorComponent* Component : Ending)
-		if (Component)
+		if (Component && Components.Contains(Component))
 			Component->EndPlayComponent();
 
 	// 코루틴과 Lua 콜백은 액터 단위로 묶여 있다. 스크립트가 모두 끝난 뒤 한 번에 정리한다.
@@ -414,7 +439,8 @@ UActorComponent* AActor::AddComponent(UClass* ComponentClass, FName Name)
 
 	NewComponent->SetOwner(this);
 	Components.Add(NewComponent);
-	NewComponent->RegisterComponent();
+	if (World && World->IsInitialized())
+		NewComponent->RegisterComponent();
 
 	return NewComponent;
 }
@@ -446,6 +472,8 @@ void AActor::DestroyComponent(UActorComponent* Component)
 	}
 
 	Component->EndPlayComponent();
+	if (Component->HasBeenInitialized())
+		Component->UninitializeComponent();
 	Component->UnregisterComponent();
 	RemoveOwnedComponent(Component);
 	delete Component;

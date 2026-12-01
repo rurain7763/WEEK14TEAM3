@@ -27,6 +27,11 @@ class UNavigationSystemBase;
 class UBillboardComponent;
 class APawn;
 class APlayerController;
+class AGameModeBase;
+class AGameStateBase;
+class AWorldSettings;
+class UGameInstance;
+class ULocalPlayer;
 class FPhysScene;
 class FClothScene;
 class FPhysicsSystem;
@@ -46,7 +51,17 @@ public:
 	virtual ~UWorld();
 
 	// PhysicsSystem이 없으면 엔진(GEngine)의 물리 SDK를 쓴다. 엔진 없이 월드를 만드는 도구·검사에서 SDK를 넘긴다.
-	bool Init(FPhysicsSystem* PhysicsSystem = nullptr);
+	bool InitWorld(FPhysicsSystem* PhysicsSystem = nullptr);
+	bool IsInitialized() const { return bIsWorldInitialized; }
+	void SetGameInstance(UGameInstance* NewGameInstance) { OwningGameInstance = NewGameInstance; }
+	UGameInstance* GetGameInstance() const { return OwningGameInstance; }
+	bool SetGameMode(const FURL& URL);
+	AGameModeBase* GetAuthGameMode() const { return AuthorityGameMode; }
+	AGameStateBase* GetGameState() const { return GameState; }
+	void SetGameState(AGameStateBase* NewGameState) { GameState = NewGameState; }
+	const FURL& GetURL() const { return URL; }
+	void InitializeActorsForPlay(const FURL& InURL);
+	APlayerController* SpawnPlayActor(ULocalPlayer& NewPlayer, const FURL& InURL);
 
 	// 이 월드의 디버그 선(충돌 도형, 라이트 범위, 본 등)을 모아 그리는 도구. Init에서 만든다.
 	// UE의 UWorld::LineBatcher와 같은 자리이고 UE에서도 public 멤버다.
@@ -60,7 +75,8 @@ public:
 
 	/*UPrimitiveComponent* SpawnPrimitive(FClass* Class);*/
 	AActor* DuplicateActor(AActor* Source);
-	AActor* SpawnActor(UClass* Class, FName InName = NAME_None, const FTransform* Transform = nullptr);
+	AActor* SpawnActor(UClass* Class, FName InName = NAME_None, const FTransform* Transform = nullptr,
+	                   EObjectFlags ObjectFlags = EObjectFlags::RF_NoFlags);
 
 	static bool AreAABBsOverlapping(const FBox& A, const FBox& B)
 	{
@@ -107,6 +123,8 @@ public:
 
 	// Level
 	ULevel* GetPersistentLevel() const { return PersistentLevel; }
+	AWorldSettings* GetWorldSettings() const;
+	void CreateWorldSettings();
 	const TArray<ULevel*>& GetLevels() const { return Levels; }
 	void SetPersistentLevel(ULevel* InLevel) { PersistentLevel = InLevel; }
 
@@ -141,14 +159,18 @@ public:
 	                                   float MaxDistance, float Radius, FHitResult& OutHit);
 
 	void BeginPlay();
-	void EndPlay();
+	void NotifyBeginPlay();
+	void BeginTearingDown();
+	bool IsTearingDown() const { return bIsTearingDown; }
+	void EndPlay(EEndPlayReason::Type EndPlayReason);
+	void CleanupWorld();
 	bool HasBegunPlay() const { return bBegunPlay; }
-	APawn* GetPlayerPawn() const { return PlayerPawn; }
-	APlayerController* GetPlayerController() const { return PlayerController; }
+	APawn* GetPlayerPawn() const;
+	APlayerController* GetPlayerController() const;
 	bool IsPaused() const { return bIsPaused; }
 	void SetPaused(bool bPaused) { bIsPaused = bPaused; }
 	// 물리 바디를 만들고 시뮬레이션하는 월드인지: 시작한 Game/PIE, 또는 미리보기 물리를 켠 에디터 미리보기 월드
-	bool IsPhysicsActive() const { return (IsGameWorld() && bBegunPlay) || bPreviewPhysicsEnabled; }
+	bool IsPhysicsActive() const { return (IsGameWorld() && bActorsInitialized) || bPreviewPhysicsEnabled; }
 	// 에디터 미리보기 월드(물리 에셋 에디터 Simulate)에서 BeginPlay 없이 물리만 돌린다. 켜는 쪽이 바디를 직접 만들고 지운다.
 	void SetPreviewPhysicsEnabled(bool bEnabled);
 
@@ -162,7 +184,7 @@ public:
 	EWorldType GetWorldType() const { return WorldType; }
 
 	static UWorld* CreateWorld(const EWorldType InWorldType, bool bInformEngineOfWorld, FName WorldName = NAME_None,
-	                           FPhysicsSystem* PhysicsSystem = nullptr); /*, UPackage* InWorldPackage = NULL, bool bAddToRoot = true, ERHIFeatureLevel::Type InFeatureLevel = ERHIFeatureLevel::Num, const InitializationValues* InIVS = nullptr, bool bInSkipInitWorld = false);*/
+	                           FPhysicsSystem* PhysicsSystem = nullptr, bool bInSkipInitWorld = false);
 
 	bool IsPlayInEditor() const { return WorldType == EWorldType::PIE; }
 	bool IsGameWorld() const { return WorldType == EWorldType::Game || WorldType == EWorldType::PIE; }
@@ -279,8 +301,13 @@ private:
 
 	// 메인 카메라
 	ACameraActor* MainCamera = nullptr;
-	APawn* PlayerPawn = nullptr;
-	APlayerController* PlayerController = nullptr;
+	UGameInstance* OwningGameInstance = nullptr;
+	AGameModeBase* AuthorityGameMode = nullptr;
+	AGameStateBase* GameState = nullptr;
+	FURL URL;
+	bool bIsWorldInitialized = false;
+	bool bActorsInitialized = false;
+	bool bIsTearingDown = false;
 	bool bIsPaused = false;
 	bool bBegunPlay = false;
 	bool bPreviewPhysicsEnabled = false;

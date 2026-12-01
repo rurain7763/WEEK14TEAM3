@@ -14,6 +14,8 @@
 #include "Engine/World.h"
 #include "Engine/Level.h"
 #include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/GameModeBase.h"
 #include "Engine/GameViewportClient.h"
 
 #include "Render/Renderer.h"
@@ -105,6 +107,16 @@ void UEditorEngine::ToggleBetweenPIEandSIE()
 
 	if (bIsSimulatingInEditor)
 	{
+		if (!PlayWorld->GetPlayerController())
+		{
+			FEditorViewportClient* View = AllViewportClients.IsValidIndex(PIEStartEditorViewIndex)
+			    ? AllViewportClients[PIEStartEditorViewIndex]
+			    : nullptr;
+			AGameModeBase* GameMode = PlayWorld->GetAuthGameMode();
+			if (!View || !GameMode || !GameMode->SpawnPlayerFromSimulate(View->GetViewLocation(), View->GetViewRotation()))
+				return;
+		}
+
 		// 게임으로 돌아간다. 뷰포트 패널이 다시 게임 화면을 보여 주게 한다.
 		if (ViewportsPanel)
 			ViewportsPanel->SetGameViewportClient(PIEStartEditorViewIndex, &GameViewport);
@@ -366,21 +378,28 @@ void UEditorEngine::StartPlayInEditorSession(bool bSimulate)
 		// 지금 편집 중인 View 하나만 PIE 월드를 보여준다.
 		PIEViewIndex = PIEStartEditorViewIndex;
 
-	FWorldContext& PIEContext = CreateNewWorldContext(EWorldType::PIE);
-	PIEContext.PIEInstance = 0;
-	UGameInstance* GameInstance = NewObject<UGameInstance>();
-	GameInstance->SetWorldContext(&PIEContext);
-	if (!GameInstance->InitializeForPlayInEditor(0) ||
-	    !GameInstance->StartPlayInEditorGameInstance())
+	UGameInstance* GameInstance = NewObject<UGameInstance>(this);
+	const bool bInitialized = GameInstance && GameInstance->InitializeForPlayInEditor(0);
+	FWorldContext* Context = GameInstance ? GameInstance->GetWorldContext() : nullptr;
+	const FString MapName = FEditorFileUtils::CurrentScenePath.empty() ? "Untitled" : FEditorFileUtils::CurrentScenePath;
+	if (bInitialized)
 	{
-		UWorld* FailedWorld = PIEContext.World();
-		DestroyWorldContext(FailedWorld);
+		Context->AddRef(PlayWorld);
+		InitializePIEViewportCamera(*PlayWorld);
+	}
+	if (!bInitialized || !CreateGameViewport(*Context) ||
+	    !GameInstance->StartPlayInEditorGameInstance(MapName, bSimulate ? nullptr : GameInstance->GetFirstGamePlayer()))
+	{
+		if (Context)
+			ShutdownWorld(*Context, EEndPlayReason::EndPlayInEditor);
+		else
+			delete GameInstance;
 		PIEViewIndex = InvalidViewIndex;
 		PIEStartEditorViewIndex = InvalidViewIndex;
 		DestroyPIEWindow();
 		return;
 	}
-	PlayWorld = GameInstance->GetWorld();
+	FWorldContext& PIEContext = *Context;
 
 	// PIE 게임 화면은 게임 뷰포트 클라이언트의 Draw가 그린다. 그 위에 에디터가 올릴 디버그 표시를 여기서 등록해 둔다.
 	// Draw가 패스를 등록할 때마다 이 함수를 부른다. SIE 화면은 레벨 에디터 뷰포트가 그리므로 여기를 거치지 않는다.
@@ -417,28 +436,28 @@ void UEditorEngine::StartPlayInEditorSession(bool bSimulate)
 	OnActiveWorldChanged();
 }
 
-UWorld* UEditorEngine::CreatePIEWorldByDuplication(FWorldContext& PIEContext, UWorld* InEditorWorld)
+void UEditorEngine::InitializePIEViewportCamera(UWorld& World)
 {
-	UWorld* NewPIEWorld = UWorld::GetDuplicatedWorldForPIE(InEditorWorld);
-	if (!NewPIEWorld)
-		return nullptr;
 	const int32 StartView = PIEStartEditorViewIndex;
-	if (StartView >= 0 && StartView < AllViewportClients.Num() && AllViewportClients[StartView] && NewPIEWorld->GetMainCamera())
+	if (AllViewportClients.IsValidIndex(StartView) && AllViewportClients[StartView] && World.GetMainCamera())
 	{
 		FEditorViewportClient* Source = AllViewportClients[StartView];
-		UCameraComponent* Camera = NewPIEWorld->GetMainCamera()->GetCameraComponent();
+		UCameraComponent* Camera = World.GetMainCamera()->GetCameraComponent();
 		Camera->SetWorldLocationAndRotation(Source->GetViewLocation(), Source->GetViewRotation(), false);
 		Camera->SetFieldOfView(Source->GetViewFOV());
 		Camera->SetOrthoWidth(Source->GetOrthoWidth());
 		Camera->SetIsOrthogonal(!Source->IsPerspective());
+
 	}
-	PIEContext.SetCurrentWorld(NewPIEWorld);
-	return NewPIEWorld;
 }
 
 void UEditorEngine::EndPlayMap()
 {
-	if (!PlayWorld)
+	TArray<FWorldContext*> PIEContexts;
+	for (FWorldContext& Context : WorldList)
+		if (Context.WorldType == EWorldType::PIE)
+			PIEContexts.Add(&Context);
+	if (PIEContexts.IsEmpty())
 		return;
 	EndPIEMouseCapture();
 	bIsPaused = false;
@@ -448,8 +467,8 @@ void UEditorEngine::EndPlayMap()
 	ResetSceneSelection();
 	if (ViewportsPanel)
 		ViewportsPanel->ClearGameViewportClient();
-	DestroyWorldContext(PlayWorld);
-	PlayWorld = nullptr;
+	for (FWorldContext* Context : PIEContexts)
+		ShutdownWorld(*Context, EEndPlayReason::EndPlayInEditor);
 	PIEViewIndex = InvalidViewIndex;
 	PIEStartEditorViewIndex = InvalidViewIndex;
 	DestroyPIEWindow();

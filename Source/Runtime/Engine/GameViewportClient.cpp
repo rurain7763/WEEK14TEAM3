@@ -21,11 +21,15 @@ FGameViewportClient::FGameViewportClient()
 {
 }
 
-void FGameViewportClient::Init(FWorldContext& InWorldContext, UEngine* InEngine)
+void FGameViewportClient::Init(FWorldContext& InWorldContext, UGameInstance* OwningGameInstance)
 {
 	SetWorld(InWorldContext.World());
-	GameInstance = InWorldContext.OwningGameInstance;
-	Engine = InEngine;
+	GameInstance = OwningGameInstance;
+}
+
+ULocalPlayer* FGameViewportClient::SetupInitialLocalPlayer()
+{
+	return GameInstance ? GameInstance->CreateLocalPlayer() : nullptr;
 }
 
 UWorld* FGameViewportClient::GetWorld() const
@@ -300,7 +304,6 @@ void FGameViewportClient::Reset()
 	LostFocus();
 	World = nullptr;
 	GameInstance = nullptr;
-	Engine = nullptr;
 	CameraComponent = nullptr;
 
 	ViewTargets.Reset();

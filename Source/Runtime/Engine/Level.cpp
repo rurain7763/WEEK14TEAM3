@@ -5,6 +5,9 @@
 // delete Actor가 소멸자를 호출하려면 AActor의 완전한 정의가 필요하다.
 // 전방 선언만으로는 C4150(소멸자 미호출)이 되어 액터가 GUObjectArray에 남는다.
 #include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/WorldSettings.h"
 #include "Components/ExponentialHeightFogComponent.h"
 
 void ULevel::AddActor(AActor* Actor)
@@ -13,10 +16,35 @@ void ULevel::AddActor(AActor* Actor)
 		return;
 
 	Actors.Add(Actor);
+	if (!WorldSettings)
+		WorldSettings = Cast<AWorldSettings>(Actor);
+}
+
+void ULevel::RemoveActor(AActor* Actor)
+{
+	Actors.Remove(Actor);
+	if (Actor == WorldSettings)
+		WorldSettings = nullptr;
+	if (APawn* Pawn = Cast<APawn>(Actor))
+		PendingAutoReceiveInputActors.Remove(Pawn);
+}
+
+void ULevel::RegisterActorForAutoReceiveInput(APawn* Pawn)
+{
+	PendingAutoReceiveInputActors.Add(Pawn);
+}
+
+void ULevel::PushPendingAutoReceiveInput(APlayerController* PlayerController)
+{
+	for (APawn* Pawn : PendingAutoReceiveInputActors)
+		PlayerController->Possess(Pawn);
+	PendingAutoReceiveInputActors.Reset();
 }
 
 void ULevel::ClearActors()
 {
+	PendingAutoReceiveInputActors.Reset();
+	WorldSettings = nullptr;
 	for (AActor* Actor : Actors)
 	{
 		if (!Actor)
@@ -25,6 +53,21 @@ void ULevel::ClearActors()
 		delete Actor;
 	}
 	Actors.Reset();
+}
+
+void ULevel::RouteActorInitialize()
+{
+	const TArray<AActor*> InitialActors = Actors;
+	for (AActor* Actor : InitialActors)
+		if (Actor && !Actor->IsActorBeingDestroyed() && !Actor->IsActorInitialized())
+			Actor->PreInitializeComponents();
+
+	for (AActor* Actor : InitialActors)
+		if (Actor && !Actor->IsActorBeingDestroyed() && !Actor->IsActorInitialized())
+		{
+			Actor->InitializeComponents();
+			Actor->PostInitializeComponents();
+		}
 }
 
 void ULevel::Serialize(FStructuredArchive::FRecord Record)
@@ -38,12 +81,17 @@ void ULevel::Serialize(FStructuredArchive::FRecord Record)
 		int32 Num = Actors.Num();
 		FStructuredArchive::FArray ActorArray = Record.EnterArray("Actors", Num);
 		if (Ar.IsLoading())
+		{
+			WorldSettings = nullptr;
 			Actors.SetNum(Num);
+		}
 		for (int32 i = 0; i < Num; ++i)
 		{
 			UObject* Obj = Actors[i];
 			ActorArray.EnterElement() << Obj;
 			Actors[i] = static_cast<AActor*>(Obj);
+			if (Ar.IsLoading() && !WorldSettings)
+				WorldSettings = Cast<AWorldSettings>(Obj);
 		}
 
 		UObject* WorldObj = OwningWorld;

@@ -104,7 +104,7 @@ public:
 	void StartQueuedPlaySessionRequest();
 	// 실제 PIE 를 실행
 	void StartPlayInEditorSession(bool bSimulate = false);
-	UWorld* CreatePIEWorldByDuplication(FWorldContext& PIEContext, UWorld* InEditorWorld);
+	void InitializePIEViewportCamera(UWorld& World);
 
 	void OnActiveWorldChanged();
 

@@ -4,15 +4,21 @@
 #include "Level.h"
 
 #include "Core/EngineStatics.h"
+#include "Core/Misc/Paths.h"
 #include "Physics/PhysicsStats.h"
 #include "GameFramework/Actor/StaticMeshActor.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/DefaultPawn.h"
 #include "GameFramework/PlayerController.h"
-#include "GameFramework/MyPlayerController.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/WorldSettings.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Input/InputSystem.h"
 
@@ -203,7 +209,7 @@ UWorld::~UWorld()
 {
 	// 내비 시스템은 여기서 지우지 않는다. 엔진 종료 때는 DestroyAllObjectsExceptEngine이 UObject를 배열 끝부터 지우는데,
 	// 내비 시스템이 월드보다 먼저 지워진 뒤 이 포인터를 다시 지우면 크래시가 난다.
-	// 월드를 정리할 때(UEngine::DestroyWorld, UE: CleanupWorld) SetNavigationSystem(nullptr)로 지운다.
+	// 폐기되는 월드의 내비 시스템은 CleanupWorld에서 지운다.
 }
 
 void UWorld::SetNavigationSystem(UNavigationSystemBase* InNavigationSystem)
@@ -217,8 +223,10 @@ void UWorld::SetNavigationSystem(UNavigationSystemBase* InNavigationSystem)
 	NavigationSystem = InNavigationSystem;
 }
 
-bool UWorld::Init(FPhysicsSystem* PhysicsSystem)
+bool UWorld::InitWorld(FPhysicsSystem* PhysicsSystem)
 {
+	if (bIsWorldInitialized)
+		return true;
 	if (!PhysicsSystem)
 		PhysicsSystem = GEngine ? GEngine->GetEngineLoop().GetPhysicsSystem() : nullptr;
 	if (!PhysicsSystem)
@@ -234,26 +242,9 @@ bool UWorld::Init(FPhysicsSystem* PhysicsSystem)
 	}
 	InitializeClothScene();
 
-	// Spawn Actor로 카메라 생성하고 세팅하기
-	PersistentLevel = NewObject<ULevel>(this);
-
-	if (!PersistentLevel)
-	{
-		KRS_LOG(Error, "Failed to create PersistentLevel");
-		return false;
-	}
-
-	// 레벨 연결
-	PersistentLevel->SetWorld(this);
-	Levels.Add(PersistentLevel);
-	CurrentLevel = PersistentLevel;
-
-	// 내비 시스템. 액터가 하나라도 생기기 전에 만들어야 그 컴포넌트들의 등록 알림을 받는다 (UE: InitWorld).
-	// UE는 InitializationValues::bCreateNavigation이 켜진 월드에만 만들고, 에셋 편집기의 미리보기 월드는 끈다.
-	if (WorldType != EWorldType::EditorPreview)
-	{
+	// Editor components register as they are loaded. Game worlds populate navigation after actor initialization.
+	if (WorldType == EWorldType::Editor)
 		FNavigationSystem::AddNavigationSystemToWorld(*this);
-	}
 
 	// 카메라 생성
 	CreateMainCamera();
@@ -261,7 +252,8 @@ bool UWorld::Init(FPhysicsSystem* PhysicsSystem)
 	// 디버그 선 도구를 만든다. FLineBatcher::Init의 렌더러 인자는 쓰이지 않는다.
 	LineBatcher = MakeUnique<FLineBatcher>();
 	LineBatcher->Init(nullptr, this);
-
+	bIsWorldInitialized = true;
+	CreateWorldSettings();
 	return true;
 }
 
@@ -281,15 +273,15 @@ AActor* UWorld::DuplicateActor(AActor* Source)
 	return Copy;
 }
 
-AActor* UWorld::SpawnActor(UClass* Class, FName InName, const FTransform* Transform)
+AActor* UWorld::SpawnActor(UClass* Class, FName InName, const FTransform* Transform, EObjectFlags ObjectFlags)
 {
-	if (!Class)
+	if (!Class || !PersistentLevel || bIsTearingDown)
 		return nullptr;
 	if (!Class->IsChildOf(AActor::StaticClass()))
 		return nullptr;
 
 	// 1. ObjectFactory로 Actor 생성
-	AActor* NewActor = NewObject<AActor>(PersistentLevel, Class, InName);
+	AActor* NewActor = NewObject<AActor>(PersistentLevel, Class, InName, ObjectFlags);
 
 	if (!NewActor)
 	{
@@ -311,7 +303,14 @@ AActor* UWorld::SpawnActor(UClass* Class, FName InName, const FTransform* Transf
 
 	// 4. Level->Actors에 등록한 뒤 컴포넌트를 월드에 연결한다.
 	PersistentLevel->AddActor(NewActor);
-	NewActor->RegisterAllComponents();
+	if (bIsWorldInitialized)
+		NewActor->RegisterAllComponents();
+	if (bActorsInitialized)
+	{
+		NewActor->PreInitializeComponents();
+		NewActor->InitializeComponents();
+		NewActor->PostInitializeComponents();
+	}
 
 	// 월드가 재생 중일 때 생성된 액터만 별도 BeginPlay 대기열에 넣는다.
 	if (bBegunPlay)
@@ -353,7 +352,7 @@ void UWorld::Tick(float RealDeltaTime)
 		NavigationSystem->Tick(DeltaTime);
 	}
 
-	if (IsGameWorld())
+	if (IsGameWorld() && bBegunPlay)
 	{
 		bDeferSkinnedMeshUpdates = true;
 		GameWorldTick(DeltaTime);
@@ -722,7 +721,7 @@ void UWorld::GameWorldTick(float DeltaTime)
 	TickCloth(DeltaTime);
 
 	// 플레이어 카메라 업데이트
-	if (PlayerController)
+	if (APlayerController* PlayerController = GetPlayerController())
 	{
 		PlayerController->UpdateCameraManager(DeltaTime);
 	}
@@ -803,7 +802,8 @@ void UWorld::ClearWorld()
 	// 지연 삭제 대기 중인 액터는 이미 레벨에서 빠져 있으므로 따로 해제한다.
 	FlushPendingDestroyActors();
 
-	EndPlay();
+	if (bBegunPlay)
+		EndPlay(EEndPlayReason::RemovedFromWorld);
 
 	// BeginPlay 대기 중인 Actor 제거
 	while (!BeginPlayList.IsEmpty())
@@ -814,8 +814,9 @@ void UWorld::ClearWorld()
 	// 레벨 액터를 메인 카메라로 쓰고 있었다면 ClearActors가 지운 뒤 댕글링이 되므로 기본 카메라로 되돌린다.
 	if (MainCamera && MainCamera->GetLevel())
 	{
-		MainCamera = nullptr;
-		CreateMainCamera();
+		SetMainCamera(nullptr);
+		if (!bIsTearingDown)
+			CreateMainCamera();
 	}
 
 	for (ULevel* Level : Levels)
@@ -824,8 +825,8 @@ void UWorld::ClearWorld()
 		{
 			if (!Actor)
 				continue;
-			if (Actor->HasBegunPlay())
-				Actor->EndPlay();
+			ReleaseWorldReferences(Actor);
+			Actor->UninitializeComponents();
 			Actor->UnregisterAllComponents();
 			Actor->RegisterAllActorTickFunctions(false);
 
@@ -844,7 +845,11 @@ void UWorld::ClearWorld()
 	Scene.RemoveAllLights();
 	Scene.RemoveAllDecals();
 	Scene.RemoveAllPrimitives();
-	KRS_LOG(Info, "ClearWorld : {} actors remain", PersistentLevel->GetActorNum());
+	AuthorityGameMode = nullptr;
+	GameState = nullptr;
+	CapeTestActor = nullptr;
+	bActorsInitialized = false;
+	bIsPaused = false;
 }
 
 // 메인 카메라 생성
@@ -886,6 +891,23 @@ void UWorld::SetMainCamera(ACameraActor* Camera)
 	}
 }
 
+AWorldSettings* UWorld::GetWorldSettings() const
+{
+	return PersistentLevel ? PersistentLevel->GetWorldSettings() : nullptr;
+}
+
+void UWorld::CreateWorldSettings()
+{
+	if (PersistentLevel && WorldType != EWorldType::EditorPreview && !GetWorldSettings())
+	{
+		UClass* WorldSettingsClass = AWorldSettings::StaticClass();
+		const FName Name("WorldSettings");
+		SpawnActor(WorldSettingsClass, StaticFindObjectFast(nullptr, PersistentLevel, Name)
+		    ? MakeUniqueObjectName(PersistentLevel, WorldSettingsClass, Name)
+		    : Name);
+	}
+}
+
 int32 UWorld::GetActorNum()
 {
 	return PersistentLevel->GetActorNum();
@@ -906,26 +928,17 @@ void UWorld::ReleaseWorldReferences(AActor* Actor)
 	if (!Actor)
 		return;
 
-	// 컨트롤러가 사라질 폰을 계속 빙의하고 있지 않게 먼저 푼다. 폰이 아직 살아 있을 때 UnPossessed가 불린다.
-	if (PlayerController && PlayerController->GetPawn() == Actor)
-	{
-		PlayerController->UnPossess();
-	}
-	if (PlayerPawn == Actor)
-	{
-		PlayerPawn = nullptr;
-	}
-	if (PlayerController == Actor)
-	{
-		PlayerController->ClearInputState();
-		PlayerController->UnPossess();
-		PlayerController = nullptr;
-	}
+	if (APlayerController* PlayerController = GetPlayerController())
+		PlayerController->OnActorDestroyed(Actor);
+	if (AuthorityGameMode == Actor)
+		AuthorityGameMode = nullptr;
+	if (GameState == Actor)
+		GameState = nullptr;
 	if (MainCamera == Actor)
 	{
-		// 렌더러는 메인 카메라가 항상 있다고 가정하므로 기본 카메라를 다시 만든다.
-		MainCamera = nullptr;
-		CreateMainCamera();
+		SetMainCamera(nullptr);
+		if (!bIsTearingDown)
+			CreateMainCamera();
 	}
 }
 
@@ -949,13 +962,14 @@ bool UWorld::DestroyActor(AActor* Actor)
 		return false;
 
 	// 이번 Tick에 이미 정리된 액터. 두 번 EndPlay/delete되지 않게 막는다.
-	if (IsPendingDestroy(Actor))
+	if (Actor->bActorIsBeingDestroyed)
 		return true;
 
 	ULevel* Level = Actor->GetLevel();
-
-	if (!Level)
+	if (!Level || Level->GetWorld() != this || Actor == GetWorldSettings())
 		return false;
+
+	Actor->bActorIsBeingDestroyed = true;
 
 	if (CapeTestActor == Actor)
 		CapeTestActor = nullptr;
@@ -982,23 +996,14 @@ bool UWorld::DestroyActor(AActor* Actor)
 
 	BeginPlayList = std::move(NewBeginPlayList);
 
-	// 2. Level의 Actors에서 제거
-	for (int32 i = Level->Actors.Num() - 1; i >= 0; --i)
-	{
-		if (Level->Actors[i] == Actor)
-		{
-			Level->Actors.RemoveAt(i, 1);
-			break;
-		}
-	}
+	Level->RemoveActor(Actor);
 
 	FString ActorName = Actor->GetName();
 	uint32 ActorUUID = Actor->GetUUID();
 
 	ReleaseWorldReferences(Actor);
 
-	if (Actor->HasBegunPlay())
-		Actor->EndPlay();
+	Actor->Destroyed();
 
 	// 3. 프록시 제거
 	Actor->UnregisterAllComponents();
@@ -1350,38 +1355,99 @@ void UWorld::SetPreviewPhysicsEnabled(bool bEnabled)
 		PhysicsScene->ResetTime();
 }
 
-void UWorld::BeginPlay()
+APlayerController* UWorld::GetPlayerController() const
 {
-	if (!IsGameWorld() || bBegunPlay)
+	ULocalPlayer* LocalPlayer = OwningGameInstance ? OwningGameInstance->GetFirstGamePlayer() : nullptr;
+	return LocalPlayer ? LocalPlayer->GetPlayerController(this) : nullptr;
+}
+
+APawn* UWorld::GetPlayerPawn() const
+{
+	APlayerController* PlayerController = GetPlayerController();
+	return PlayerController ? PlayerController->GetPawn() : nullptr;
+}
+
+bool UWorld::SetGameMode(const FURL& URL)
+{
+	if (!OwningGameInstance || AuthorityGameMode)
+		return false;
+	AuthorityGameMode = OwningGameInstance->CreateGameModeForURL(URL, this);
+	return AuthorityGameMode != nullptr;
+}
+
+APlayerController* UWorld::SpawnPlayActor(ULocalPlayer& NewPlayer, const FURL& InURL)
+{
+	if (!AuthorityGameMode)
+		return nullptr;
+
+	APlayerController* PlayerController = AuthorityGameMode->Login(InURL);
+	if (!PlayerController)
+		return nullptr;
+
+	PlayerController->SetPlayer(&NewPlayer);
+	AuthorityGameMode->PostLogin(PlayerController);
+	return NewPlayer.GetPlayerController(this);
+}
+
+void UWorld::InitializeActorsForPlay(const FURL& InURL)
+{
+	if (!bIsWorldInitialized || bActorsInitialized)
 		return;
+
+	URL = InURL;
+	TimeSeconds = RealTimeSeconds = 0.0f;
 	if (PhysicsScene)
 		PhysicsScene->ResetTime();
 
-	// TODO : PlayerPawn, PlayerController Class 설정을 GameMode로 옮겨 수정 가능하게 바꿔야 한다.
-	if (!PlayerPawn)
+	const bool bWasTicking = bIsTicking;
+	bIsTicking = true;
+	for (ULevel* Level : Levels)
 	{
-		for (AActor* Actor : PersistentLevel->GetActors())
-		{
-			if (APawn* Pawn = Cast<APawn>(Actor))
-			{
-				PlayerPawn = Pawn;
-				break;
-			}
-		}
+		const TArray<AActor*> Actors = Level->GetActors();
+		for (AActor* Actor : Actors)
+			if (Actor && !Actor->IsActorBeingDestroyed())
+				Actor->RegisterAllComponents();
 	}
-	if (!PlayerPawn)
+	Scene.UpdateAllTransforms();
+	bActorsInitialized = true;
+
+	if (AuthorityGameMode)
 	{
-		FTransform Transform = MainCamera ? MainCamera->GetActorTransform() : FTransform::Identity;
-		PlayerPawn = SpawnActor<ADefaultPawn>(NAME_None, &Transform);
+		FString Options;
+		for (const FString& Option : URL.Op)
+			Options += "?" + Option;
+		FString Error;
+		AuthorityGameMode->InitGame(FPaths::ToUtf8(FPaths::FromUtf8(URL.Map).stem()), Options, Error);
+		if (!Error.empty())
+			KRS_LOG(Warning, "InitGame: {}", Error);
 	}
-	if (!PlayerController)
-		PlayerController = SpawnActor<AMyPlayerController>();
+	for (ULevel* Level : Levels)
+		Level->RouteActorInitialize();
 
-	if (PlayerController)
-		PlayerController->SpawnPlayerCameraManager();
+	// Constraints can depend on bodies registered by another actor.
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+		for (TObjectIterator<UActorComponent> Component; Component; ++Component)
+			if (Component->GetWorld() == this && Component->IsRegistered())
+				Component->CreatePhysicsState();
 
-	if (PlayerController && PlayerPawn)
-		PlayerController->Possess(PlayerPawn);
+	bIsTicking = bWasTicking;
+	if (!bIsTicking)
+		FlushPendingDestroyActors();
+	Scene.BuildBVH();
+}
+
+void UWorld::BeginPlay()
+{
+	if (bActorsInitialized && !bBegunPlay && AuthorityGameMode)
+		AuthorityGameMode->StartPlay();
+}
+
+void UWorld::NotifyBeginPlay()
+{
+	if (!IsGameWorld() || bBegunPlay || bIsTearingDown)
+		return;
+	const bool bWasTicking = bIsTicking;
+	bIsTicking = true;
 
 	// Opt-in legacy fixture. Placed Flagg assets use their saved bindings in normal PIE.
 	wchar_t ClothFixture[2]{};
@@ -1416,7 +1482,8 @@ void UWorld::BeginPlay()
 					InitialActors.Add(Actor);
 	bBegunPlay = true;
 	for (AActor* Actor : InitialActors)
-		Actor->BeginPlay();
+		if (!Actor->bActorIsBeingDestroyed)
+			Actor->BeginPlay();
 
 	// BeginPlay 중 생성된 액터도 PIE 입력 전에 시작한다.
 	while (!BeginPlayList.IsEmpty())
@@ -1426,56 +1493,85 @@ void UWorld::BeginPlay()
 		if (Actor)
 			Actor->BeginPlay();
 	}
-	// 같은 월드에서 EndPlay 후 다시 시작할 때도 바디는 새로 만든다.
-	// 두 번 돈다: 관절(UPhysicsConstraintComponent)은 잇는 바디가 먼저 있어야 하므로, 첫 번에 바디가 없어
-	// 만들지 못한 상태는 두 번째에 만든다. 이미 만든 상태는 CreatePhysicsState가 건너뛴다.
-	for (int32 Pass = 0; Pass < 2; ++Pass)
-		for (TObjectIterator<UActorComponent> Component; Component; ++Component)
-			if (Component->GetWorld() == this && Component->IsRegistered())
-				Component->CreatePhysicsState();
+	bIsTicking = bWasTicking;
+	if (!bIsTicking)
+		FlushPendingDestroyActors();
 }
 
-void UWorld::EndPlay()
+void UWorld::BeginTearingDown()
 {
-	while (!RegisteredClothComponents.IsEmpty())
-	{
-		auto& Entry =
-		    RegisteredClothComponents[RegisteredClothComponents.Num() - 1];
-		UnregisterClothComponent(*Entry.Component);
-	}
-
-	ClothScene.reset();
-
-	if (CapeTestActor)
-		DestroyActor(CapeTestActor);
-
-	if (PhysicsScene)
-		PhysicsScene->ClearBodies();
-	CoroutineScheduler.Reset();
-	bBegunPlay = false;
-	if (PlayerController)
-	{
-		PlayerController->ClearInputState();
-		PlayerController->UnPossess();
-	}
-	PlayerController = nullptr;
-	PlayerPawn = nullptr;
-	bIsPaused = false;
+	bIsTearingDown = true;
 }
 
-UWorld* UWorld::CreateWorld(const EWorldType InWorldType, bool bInformEngineOfWorld, FName WorldName, FPhysicsSystem* PhysicsSystem)
+void UWorld::EndPlay(EEndPlayReason::Type EndPlayReason)
+{
+	if (!bBegunPlay)
+		return;
+
+	const bool bWasTicking = bIsTicking;
+	bIsTicking = true;
+	for (ULevel* Level : Levels)
+	{
+		const TArray<AActor*> Actors = Level->GetActors();
+		for (AActor* Actor : Actors)
+			if (Actor && !Actor->bActorIsBeingDestroyed)
+				Actor->RouteEndPlay(EndPlayReason);
+	}
+	bBegunPlay = false;
+	bIsTicking = bWasTicking;
+	if (!bIsTicking)
+		FlushPendingDestroyActors();
+}
+
+void UWorld::CleanupWorld()
+{
+	ACameraActor* Camera = MainCamera;
+	const bool bOwnsCamera = Camera && !Camera->GetLevel();
+	SetMainCamera(nullptr);
+	ClearWorld();
+
+	RegisteredClothComponents.Reset();
+	SetNavigationSystem(nullptr);
+	ClothScene.reset();
+	PhysicsScene.reset();
+	LineBatcher.reset();
+
+	for (ULevel* Level : Levels)
+		delete Level;
+	Levels.Reset();
+	PersistentLevel = nullptr;
+	CurrentLevel = nullptr;
+	if (bOwnsCamera)
+		delete Camera;
+	bIsWorldInitialized = false;
+}
+
+UWorld* UWorld::CreateWorld(const EWorldType InWorldType, bool bInformEngineOfWorld, FName WorldName,
+                           FPhysicsSystem* PhysicsSystem, bool bInSkipInitWorld)
 {
 	UWorld* NewWorld = NewObject<UWorld>(nullptr, WorldName);
 	if (!NewWorld)
 		return nullptr;
+
 	NewWorld->SetFlags(EObjectFlags::RF_Transactional);
 	NewWorld->WorldType = InWorldType;
-	if (!NewWorld->Init(PhysicsSystem))
+	ULevel* Level = NewObject<ULevel>(NewWorld);
+	if (!Level)
 	{
 		delete NewWorld;
 		return nullptr;
 	}
+	Level->SetWorld(NewWorld);
+	NewWorld->PersistentLevel = Level;
+	NewWorld->CurrentLevel = Level;
+	NewWorld->Levels.Add(Level);
 
+	if (!bInSkipInitWorld && !NewWorld->InitWorld(PhysicsSystem))
+	{
+		NewWorld->CleanupWorld();
+		delete NewWorld;
+		return nullptr;
+	}
 	return NewWorld;
 }
 
@@ -1486,7 +1582,7 @@ UWorld* UWorld::GetDuplicatedWorldForPIE(UWorld* InWorld)
 		return nullptr;
 	}
 
-	UWorld* PIEWorld = CreateWorld(EWorldType::PIE, false);
+	UWorld* PIEWorld = CreateWorld(EWorldType::PIE, false, NAME_None, nullptr, true);
 	if (!PIEWorld)
 		return nullptr;
 
@@ -1525,10 +1621,12 @@ void UWorld::PostDuplicate(bool bDuplicateForPIE)
 			if (USceneComponent* SceneComp = Cast<USceneComponent>(Component))
 				SceneComp->MarkTransformDirty();
 
-		Actor->RegisterAllComponents();
+		if (bIsWorldInitialized)
+			Actor->RegisterAllComponents();
 	}
 
-	Scene.BuildBVH();
+	if (bIsWorldInitialized)
+		Scene.BuildBVH();
 }
 
 void UWorld::Serialize(FStructuredArchive::FRecord Record)

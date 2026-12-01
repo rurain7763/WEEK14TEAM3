@@ -1,21 +1,25 @@
 #include "EnginePCH.h"
 #include "Engine/GameInstance.h"
-#include "Engine/Engine.h"
-#include "Engine/World.h"
-#include "Engine/GameViewportClient.h"
 
-#include "Serialization/JsonArchive.h"
+#include "Engine/Engine.h"
+#include "Engine/GameSettings.h"
+#include "NavigationSystem/NavigationSystemBase.h"
+#include "Engine/LocalPlayer.h"
+#include "UObject/UObjectHash.h"
+#include "Engine/World.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/WorldSettings.h"
 
 void UGameInstance::Shutdown()
 {
-	if (!WorldContext)
-		return;
-	if (WorldContext->GameViewport)
+	for (ULocalPlayer* LocalPlayer : LocalPlayers)
 	{
-		WorldContext->GameViewport->Reset();
-		WorldContext->GameViewport.reset();
+		if (APlayerController* PlayerController = LocalPlayer->GetPlayerController(GetWorld()))
+			PlayerController->SetPlayer(nullptr);
+		delete LocalPlayer;
 	}
-	WorldContext->OwningGameInstance = nullptr;
+	LocalPlayers.Reset();
 	WorldContext = nullptr;
 }
 
@@ -24,60 +28,109 @@ UWorld* UGameInstance::GetWorld() const
 	return WorldContext ? WorldContext->World() : nullptr;
 }
 
-void UGameInstance::SetWorldContext(FWorldContext* Context)
-{
-	WorldContext = Context;
-	if (Context)
-		Context->OwningGameInstance = this;
-}
-
 bool UGameInstance::InitializeForPlayInEditor(int32 PIEInstance)
 {
 	UEngine* Engine = GetEngine();
-	if (!Engine)
+	UWorld* EditorWorld = Engine ? Engine->GetEditorWorld() : nullptr;
+	if (!EditorWorld || WorldContext)
 		return false;
-	FWorldContext* Context = Engine->GetWorldContextFromPIEInstance(PIEInstance);
-	if (!Context || !Engine->GetEditorWorld())
+
+	FWorldContext* ExistingContext = Engine->GetWorldContextFromPIEInstance(PIEInstance);
+	if (ExistingContext && ExistingContext->OwningGameInstance)
 		return false;
-	SetWorldContext(Context);
-	if (!Engine->CreatePIEWorldByDuplication(*Context, Engine->GetEditorWorld()))
+
+	WorldContext = ExistingContext ? ExistingContext : &Engine->CreateNewWorldContext(EWorldType::PIE);
+	WorldContext->PIEInstance = PIEInstance;
+	WorldContext->OwningGameInstance = this;
+
+	UWorld* NewWorld = Engine->CreatePIEWorldByDuplication(*WorldContext, EditorWorld);
+	if (!NewWorld)
 		return false;
+
+	NewWorld->SetGameInstance(this);
+	WorldContext->SetCurrentWorld(NewWorld);
 	Init();
+	return Engine->PostCreatePIEWorld(NewWorld);
+}
+
+bool UGameInstance::StartPlayInEditorGameInstance(const FString& MapName, ULocalPlayer* LocalPlayer)
+{
+	UWorld* PlayWorld = GetWorld();
+	const FURL URL(nullptr, MapName, TRAVEL_Absolute);
+	if (!PlayWorld || !PlayWorld->IsInitialized() || !PlayWorld->SetGameMode(URL))
+		return false;
+
+	PlayWorld->InitializeActorsForPlay(URL);
+	FNavigationSystem::AddNavigationSystemToWorld(*PlayWorld);
+	WorldContext->LastURL = URL;
+	if (LocalPlayer && !LocalPlayer->SpawnPlayActor(URL, PlayWorld))
+		return false;
+
+	PlayWorld->BeginPlay();
 	return true;
 }
 
-bool UGameInstance::StartPlayInEditorGameInstance()
+bool UGameInstance::InitializeStandalone()
 {
-	return StartGameInstance();
-}
-
-bool UGameInstance::InitializeStandalone(const FString& MapPath)
-{
-	if (!WorldContext)
+	if (WorldContext || !GetEngine())
 		return false;
-	UWorld* World = UWorld::CreateWorld(EWorldType::Game, true);
+	WorldContext = &GetEngine()->CreateNewWorldContext(EWorldType::Game);
+	WorldContext->OwningGameInstance = this;
+
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, FName("Untitled"));
 	if (!World)
 		return false;
-	// 로드에 실패해도 컨텍스트가 월드를 가지고 있어야 DestroyWorldContext가 지운다.
+	World->SetGameInstance(this);
 	WorldContext->SetCurrentWorld(World);
-	if (!FJsonArchive::LoadWorld(World, MapPath))
-	{
-		KRS_LOG(Error, "Failed to load startup map: {}", MapPath);
-		return false;
-	}
 	Init();
 	return true;
 }
 
 bool UGameInstance::StartGameInstance()
 {
-	UWorld* World = GetWorld();
-	if (!World || !WorldContext)
+	if (!WorldContext)
 		return false;
-	WorldContext->GameViewport = MakeShared<FGameViewportClient>();
-	WorldContext->GameViewport->Init(*WorldContext, GetEngine());
-	World->BeginPlay();
-	return true;
+
+	const FGameMapsSettings Settings = FGameMapsSettings::Load();
+	const FString& GameDefaultMap = Settings.GetGameDefaultMap();
+	FString Error;
+	if (GetEngine()->Browse(*WorldContext, FURL(nullptr, GameDefaultMap, TRAVEL_Absolute), Error))
+		return true;
+	KRS_LOG(Error, "Failed to open startup map '{}': {}", GameDefaultMap, Error);
+	return false;
+}
+
+ULocalPlayer* UGameInstance::CreateLocalPlayer()
+{
+	if (ULocalPlayer* LocalPlayer = GetFirstGamePlayer())
+		return LocalPlayer;
+	ULocalPlayer* LocalPlayer = NewObject<ULocalPlayer>(this);
+	if (LocalPlayer)
+		LocalPlayers.Add(LocalPlayer);
+	return LocalPlayer;
+}
+
+AGameModeBase* UGameInstance::CreateGameModeForURL(const FURL& URL, UWorld* InWorld)
+{
+	UClass* GameModeClass = nullptr;
+	for (const FString& Option : URL.Op)
+	{
+		const size_t Separator = Option.find('=');
+		if (Separator != FString::npos && FName(Option.substr(0, Separator)) == FName("Game"))
+		{
+			GameModeClass = FindClass(Option.substr(Separator + 1));
+			break;
+		}
+	}
+	if (!GameModeClass || !GameModeClass->IsChildOf(AGameModeBase::StaticClass()))
+		if (const AWorldSettings* WorldSettings = InWorld->GetWorldSettings(); WorldSettings && !WorldSettings->DefaultGameMode.empty())
+			GameModeClass = FindClass(WorldSettings->DefaultGameMode);
+	if (!GameModeClass || !GameModeClass->IsChildOf(AGameModeBase::StaticClass()))
+		GameModeClass = FindClass(FGameMapsSettings::Load().GetGlobalDefaultGameMode());
+	if (!GameModeClass || !GameModeClass->IsChildOf(AGameModeBase::StaticClass()))
+		GameModeClass = AGameModeBase::StaticClass();
+
+	return Cast<AGameModeBase>(InWorld->SpawnActor(GameModeClass, NAME_None, nullptr, EObjectFlags::RF_Transient));
 }
 
 UEngine* UGameInstance::GetEngine() const

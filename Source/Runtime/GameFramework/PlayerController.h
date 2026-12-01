@@ -5,6 +5,7 @@
 #include "PlayerController.generated.h"
 
 class APawn;
+class ULocalPlayer;
 class APlayerCameraManager;
 class UCurveFloat;
 
@@ -15,10 +16,14 @@ class APlayerController : public AActor
 public:
 	APlayerController();
 	void Tick(float DeltaTime) override;
+	void Destroyed() override;
+	void PostInitializeComponents() override;
+	void SetPlayer(ULocalPlayer* InPlayer);
+	void OnActorDestroyed(const AActor* Actor);
 	void ProcessPlayerInput(float DeltaTime);
 	void Possess(APawn* InPawn);
 	void UnPossess();
-	APawn* GetPawn() const { return PossessedPawn; }
+	APawn* GetPawn() const { return Pawn; }
 	virtual void InputKey(int32 Key, bool bDown);
 	bool IsKeyDown(int32 Key) const { return Key >= 0 && Key < 256 && bKeyDown[Key]; }
 	void InputAxis(EGameInputAxis Axis, float Delta);
@@ -30,16 +35,19 @@ public:
 	void ResetIgnoreMoveInput() { IgnoreMoveInput = 0; }
 	bool IsMoveInputIgnored() const { return IgnoreMoveInput > 0; }
 
-	FRotator ControlRotation;
+	AActor* StartSpot = nullptr;
+	virtual FRotator GetControlRotation() const { return ControlRotation; }
+	virtual void SetControlRotation(const FRotator& NewRotation) { ControlRotation = NewRotation; }
 	// PCM을 만들고 주인을 알려준다.
-	void SpawnPlayerCameraManager();
-	// Wolrd Tick으로부터 전달
 	void UpdateCameraManager(float DeltaTime);
 	APlayerCameraManager* GetCameraManager() const { return PlayerCameraManager; }
 
 private:
+	void SpawnPlayerCameraManager();
+	FRotator ControlRotation;
+	ULocalPlayer* Player = nullptr;
 	APlayerCameraManager* PlayerCameraManager = nullptr;
-	APawn* PossessedPawn = nullptr;
+	APawn* Pawn = nullptr;
 	bool bKeyDown[256]{};
 	float MouseAxisX = 0.0f;
 	float MouseAxisY = 0.0f;

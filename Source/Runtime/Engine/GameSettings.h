@@ -6,11 +6,21 @@
 #include "Core/EngineString.h"
 #include "Render/SceneRenderOptions.h"
 
-// 패키징된 게임의 실행 설정. Config/DefaultGame.ini에서 읽고, 파일이나 항목이 없으면 기본값을 쓴다.
+struct FGameMapsSettings
+{
+	const FString& GetGameDefaultMap() const { return GameDefaultMap; }
+	const FString& GetGlobalDefaultGameMode() const { return GlobalDefaultGameMode; }
+
+	static FGameMapsSettings Load();
+
+private:
+	FString GameDefaultMap = "Content/Scenes/Main.scene";
+	FString GlobalDefaultGameMode = "AGameModeBase";
+};
+
+// Window and renderer settings for the packaged game.
 struct FGameSettings
 {
-	FString StartupMap = "Content/Scenes/Main.scene"; // [Game] GameDefaultMap
-
 	std::wstring WindowTitle = L"Kurisu Engine";
 	uint32 Width = 1600;
 	uint32 Height = 900;

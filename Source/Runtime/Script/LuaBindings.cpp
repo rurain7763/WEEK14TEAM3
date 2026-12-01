@@ -81,8 +81,11 @@ namespace LuaBindingsDetail
 	void RegisterGameplay(sol::state& Lua)
 	{
 		// 실제 전환은 다음 Tick 시작. 호출한 뒤의 코드도 이번 프레임에는 그대로 실행된다.
-		Lua.set_function("OpenLevel", [](sol::this_environment ThisEnv, const FString& LevelName)
-		                 { UGameplayStatics::OpenLevel(WorldFromEnv(ThisEnv, "OpenLevel"), LevelName); });
+		Lua.set_function("OpenLevel", [](sol::this_environment ThisEnv, const FString& LevelName,
+		                                sol::optional<bool> bAbsolute, sol::optional<FString> Options)
+		                 {
+			UGameplayStatics::OpenLevel(WorldFromEnv(ThisEnv, "OpenLevel"), LevelName,
+			                           bAbsolute.value_or(true), Options.value_or(FString{})); });
 		Lua.set_function("SetGameValue", [](sol::this_environment ThisEnv, const FString& Key, double Value)
 		                 {
 			if (UGameInstance* GameInstance = UGameplayStatics::GetGameInstance(WorldFromEnv(ThisEnv, "SetGameValue")))

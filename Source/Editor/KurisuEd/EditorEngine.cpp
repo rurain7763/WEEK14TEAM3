@@ -268,8 +268,8 @@ bool UEditorEngine::Init()
 	// 프로젝트 생성 시 이미 만들어진 대표 씬을 열어, 저장 없이 종료해도 최초 썸네일을 남긴다.
 	if (FPaths::HasProject())
 	{
-		const FGameSettings Settings = FGameSettings::Load(FPaths::ToUtf8(FPaths::ProjectDir() / L"Config/DefaultGame.ini"));
-		const fs::path Startup = FPaths::ProjectDir() / FPaths::FromUtf8(Settings.StartupMap);
+		const FGameMapsSettings Settings = FGameMapsSettings::Load();
+		const fs::path Startup = FPaths::ProjectDir() / FPaths::FromUtf8(Settings.GetGameDefaultMap());
 		std::error_code Ec;
 		if (fs::is_regular_file(Startup, Ec))
 			OpenSceneFromPath(FPaths::ToUtf8(Startup));
@@ -831,9 +831,21 @@ void UEditorEngine::Tick(const float DeltaTime)
 	}
 	StartQueuedPlaySessionRequest();
 	// PIE 중 OpenLevel 요청 처리. 월드 Tick 전에 해야 지운 월드를 Tick하지 않는다.
-	if (PlayWorld)
-		if (FWorldContext* PIEContext = GetWorldContextFromWorld(PlayWorld))
-			TickWorldTravel(*PIEContext);
+	TArray<FWorldContext*> PIEContexts;
+	for (FWorldContext& Context : WorldList)
+		if (Context.WorldType == EWorldType::PIE)
+			PIEContexts.Add(&Context);
+
+	for (FWorldContext* Context : PIEContexts)
+	{
+		if (Context->World())
+			TickWorldTravel(*Context);
+		if (!Context->World())
+		{
+			EndPlayMap();
+			break;
+		}
+	}
 
 	// 패키징 진행, 통계 표시, 패널에 넘길 DeltaTime을 갱신하고 Delete 키를 처리한다.
 	Packager.Tick();
@@ -1335,7 +1347,12 @@ void UEditorEngine::PreLoadMap(FWorldContext& Context)
 		ResetSceneSelection();
 		// 월드가 바뀌면 SIE를 끝내고 게임 화면으로 돌아간다.
 		if (bIsSimulatingInEditor)
-			ToggleBetweenPIEandSIE();
+		{
+			if (ViewportsPanel)
+				ViewportsPanel->SetGameViewportClient(PIEStartEditorViewIndex, Context.GameViewport.get());
+			bIsSimulatingInEditor = false;
+			bPendingPIEMouseCapture = true;
+		}
 	}
 }
 
@@ -1343,8 +1360,8 @@ void UEditorEngine::PostLoadMap(FWorldContext& Context)
 {
 	if (Context.WorldType != EWorldType::PIE)
 		return;
-	// GameViewport 객체는 그대로라 ViewportsPanel 연결은 다시 하지 않아도 된다.
-	PlayWorld = Context.World();
+	bIsPaused = false;
+	bStepRequested = false;
 	OnActiveWorldChanged();
 }
 
@@ -1361,7 +1378,6 @@ void UEditorEngine::UpdateSingleViewportClient(FEditorViewportClient* ViewClient
 		return;
 
 	bool bIsGameView = false;
-	int32 TargetPlayerIndex = -1;
 
 	// SIE에서는 이 View도 에디터 뷰포트로 그린다. UE도 Simulate 화면은 레벨 에디터 뷰포트 클라이언트가 그린다.
 	// 별도 창을 만들지 못했거나 Simulate로 시작한 경우에도 View 안에서 돌므로 PlayMode 대신 실제 창 유무로 판단한다.
@@ -1369,42 +1385,30 @@ void UEditorEngine::UpdateSingleViewportClient(FEditorViewportClient* ViewClient
 	    ViewIndex == PIEStartEditorViewIndex)
 	{
 		bIsGameView = true;
-		TargetPlayerIndex = 0;
 	}
 
-	if (bIsGameView && TargetPlayerIndex >= 0)
+	if (bIsGameView)
 	{
-		FGameViewportClient* GameClient = nullptr;
-		for (int32 WorldIdx = 0; WorldIdx < WorldContextlist.Num(); ++WorldIdx)
+		if (FWorldContext* Context = GetWorldContextFromWorld(PlayWorld); Context && Context->GameViewport)
 		{
-			if (WorldContextlist[WorldIdx].WorldType == EWorldType::PIE &&
-			    WorldContextlist[WorldIdx].PIEInstance == TargetPlayerIndex &&
-			    WorldContextlist[WorldIdx].GameViewport)
-			{
-				GameClient = WorldContextlist[WorldIdx].GameViewport.get();
-				// 게임 뷰포트의 타깃 크기를 이 View의 영역에 맞춘 뒤 그린다.
-				GameClient->Resize(
-				    static_cast<uint32>(std::max(ViewRect.Width, 1.0f)),
-				    static_cast<uint32>(std::max(ViewRect.Height, 1.0f)));
-				GameClient->Draw(Renderer, UIRenderer.get());
-
-				break;
-			}
+			FGameViewportClient& GameClient = *Context->GameViewport;
+			GameClient.Resize(
+			    static_cast<uint32>(std::max(ViewRect.Width, 1.0f)),
+			    static_cast<uint32>(std::max(ViewRect.Height, 1.0f)));
+			GameClient.Draw(Renderer, UIRenderer.get());
+			return;
 		}
 	}
-	else
-	{
-		ViewClient->Draw(Renderer);
-	}
+	ViewClient->Draw(Renderer);
 }
 
 FWorldContext& UEditorEngine::GetEditorWorldContext()
 {
-	for (int32 i = 0; i < WorldContextlist.Num(); ++i)
+	for (int32 i = 0; i < WorldList.Num(); ++i)
 	{
-		if (WorldContextlist[i].WorldType == EWorldType::Editor)
+		if (WorldList[i].WorldType == EWorldType::Editor)
 		{
-			return WorldContextlist[i];
+			return WorldList[i];
 		}
 	}
 
@@ -1413,7 +1417,7 @@ FWorldContext& UEditorEngine::GetEditorWorldContext()
 
 FWorldContext* UEditorEngine::GetPIEWorldContext(int32 WorldPIEInstance)
 {
-	for (FWorldContext& WorldContext : WorldContextlist)
+	for (FWorldContext& WorldContext : WorldList)
 	{
 		if (WorldContext.WorldType == EWorldType::PIE && WorldContext.PIEInstance == WorldPIEInstance)
 		{
@@ -2227,8 +2231,8 @@ void UEditorEngine::QueueProjectThumbnail(bool bOnlyIfMissing)
 	std::error_code Ec;
 	if (bOnlyIfMissing && fs::exists(FPaths::ProjectDir() / FPaths::ProjectThumbnailRelativePath, Ec))
 		return;
-	const FGameSettings Settings = FGameSettings::Load(FPaths::ToUtf8(FPaths::ProjectDir() / L"Config/DefaultGame.ini"));
-	const fs::path Startup = FPaths::ProjectDir() / FPaths::FromUtf8(Settings.StartupMap);
+	const FGameMapsSettings Settings = FGameMapsSettings::Load();
+	const fs::path Startup = FPaths::ProjectDir() / FPaths::FromUtf8(Settings.GetGameDefaultMap());
 	if (fs::equivalent(FPaths::FromUtf8(FEditorFileUtils::CurrentScenePath), Startup, Ec))
 		PendingThumbnailScene = FEditorFileUtils::CurrentScenePath;
 }
@@ -2245,7 +2249,7 @@ void UEditorEngine::SaveProjectThumbnail()
 		PendingThumbnailScene = Scene; // 첫 UI 배치 전이면 활성 뷰포트가 생긴 뒤 다시 시도한다.
 		return;
 	}
-	const FGameSettings Settings = FGameSettings::Load(FPaths::ToUtf8(FPaths::ProjectDir() / L"Config/DefaultGame.ini"));
+	const FGameSettings Settings = FGameSettings::Load("Config/DefaultGame.ini");
 	FProjectThumbnailViewport Capture(Settings.RenderOptions);
 	Capture.SetWorld(EditorWorld);
 	Capture.SetViewportType(View->GetViewportType());

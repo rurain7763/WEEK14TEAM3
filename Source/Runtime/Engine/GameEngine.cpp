@@ -50,14 +50,30 @@ bool UGameEngine::Init()
 	UIRenderer = MakeUnique<FUIRenderer>();
 	UIRenderer->Init();
 
+	UGameInstance* GameInstance = NewObject<UGameInstance>(this);
+	if (!GameInstance)
+	{
+		UIRenderer.reset();
+		return false;
+	}
+	if (!GameInstance->InitializeStandalone() || !CreateGameViewport(*GameInstance->GetWorldContext()))
+	{
+		if (FWorldContext* Context = GameInstance->GetWorldContext())
+			ShutdownWorld(*Context, EEndPlayReason::Quit);
+		else
+			delete GameInstance;
+		UIRenderer.reset();
+		return false;
+	}
 	return true;
 }
 
 bool UGameEngine::Start()
 {
-	if (!OpenStartupMap(Settings.StartupMap))
+	FWorldContext* Context = GetWorldContextFromType(EWorldType::Game);
+	if (!Context || !Context->OwningGameInstance->StartGameInstance())
 	{
-		const FString Message = "Cannot open startup map:\n" + Settings.StartupMap +
+		const FString Message = "Cannot open startup map:\n" + FGameMapsSettings::Load().GetGameDefaultMap() +
 		                        "\n\nCheck GameDefaultMap in Config/DefaultGame.ini and the Scenes folder.";
 		MessageBoxW(GetEngineLoop().GetMainWindow()->GetHandle(), std::wstring(Message.begin(), Message.end()).c_str(), L"Kurisu Engine", MB_OK | MB_ICONERROR);
 		return false;
@@ -112,23 +128,6 @@ void UGameEngine::Tick(float DeltaTime)
 	RedrawViewports(Viewport);
 	FStatRegistry::EndFrame();
 	PhysicsStats::GCounters.EndFrame();
-}
-
-bool UGameEngine::OpenStartupMap(const FString& MapPath)
-{
-	if (FWorldContext* Previous = GetWorldContextFromType(EWorldType::Game))
-		DestroyWorldContext(Previous->World());
-
-	FWorldContext& Context = CreateNewWorldContext(EWorldType::Game);
-	UGameInstance* GameInstance = NewObject<UGameInstance>();
-	GameInstance->SetWorldContext(&Context);
-	if (!GameInstance->InitializeStandalone(MapPath) || !GameInstance->StartGameInstance())
-	{
-		DestroyWorldContext(Context.World());
-		return false;
-	}
-	KRS_LOG(Info, "Game map loaded: {}", MapPath);
-	return true;
 }
 
 void UGameEngine::DispatchInput(FGameViewportClient& Viewport, float DeltaTime)
@@ -197,6 +196,6 @@ void UGameEngine::RedrawViewports(FGameViewportClient& Viewport)
 void UGameEngine::PreExit()
 {
 	if (FWorldContext* Context = GetWorldContextFromType(EWorldType::Game))
-		DestroyWorldContext(Context->World());
+		ShutdownWorld(*Context, EEndPlayReason::Quit);
 	UIRenderer.reset();
 }

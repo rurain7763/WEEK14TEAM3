@@ -2,6 +2,7 @@
 #include "Engine/GameSettings.h"
 
 #include "Core/ConfigFile.h"
+#include "Core/Misc/Paths.h"
 
 namespace
 {
@@ -40,6 +41,19 @@ namespace
 	}
 }
 
+FGameMapsSettings FGameMapsSettings::Load()
+{
+	FGameMapsSettings Settings;
+	FConfigFile Config;
+	const FString Path = FPaths::ToUtf8(FPaths::ProjectDir() / L"Config/DefaultGame.ini");
+	if (Config.Load(Path))
+	{
+		Settings.GameDefaultMap = Config.GetString("Game", "GameDefaultMap", Settings.GameDefaultMap);
+		Settings.GlobalDefaultGameMode = Config.GetString("Game", "GlobalDefaultGameMode", Settings.GlobalDefaultGameMode);
+	}
+	return Settings;
+}
+
 FGameSettings FGameSettings::Load(const FString& Path)
 {
 	FGameSettings Settings;
@@ -49,8 +63,6 @@ FGameSettings FGameSettings::Load(const FString& Path)
 		KRS_LOG(Warning, "Game config not found: {}. Using defaults.", Path);
 		return Settings;
 	}
-
-	Settings.StartupMap = Config.GetString("Game", "GameDefaultMap", Settings.StartupMap);
 
 	// 음수는 잘못된 값으로 보고 기본값을 쓴다. 0은 주 모니터 해상도라는 뜻이라 허용한다.
 	const auto GetUInt = [&Config](const char* Section, const char* Key, uint32 Default, bool bAllowZero)

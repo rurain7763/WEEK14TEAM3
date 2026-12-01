@@ -61,7 +61,8 @@ void FPreviewScene::Release()
 	if (WorldContext)
 	{
 		UWorld* World = WorldContext->World();
-		EditorEngine->DestroyWorldContext(World);
+		EditorEngine->DestroyWorld(World);
+		EditorEngine->DestroyWorldContext(*WorldContext);
 		WorldContext = nullptr;
 	}
 

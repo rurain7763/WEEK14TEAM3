@@ -1,4 +1,6 @@
 #include "EnginePCH.h"
+#include "Engine/Level.h"
+#include "Engine/LocalPlayer.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Camera/PlayerCameraManager.h"
@@ -21,37 +23,37 @@ void APlayerController::Tick(float DeltaTime)
 
 void APlayerController::ProcessPlayerInput(float DeltaTime)
 {
-	if (!PossessedPawn)
+	if (!Pawn)
 		return;
 	const float Forward = static_cast<float>(bKeyDown[static_cast<int32>(EKeyCode::W)]) -
 	                      static_cast<float>(bKeyDown[static_cast<int32>(EKeyCode::S)]);
 	const float Right = static_cast<float>(bKeyDown[static_cast<int32>(EKeyCode::D)]) -
 	                    static_cast<float>(bKeyDown[static_cast<int32>(EKeyCode::A)]);
 
-	PossessedPawn->AddControllerYawInput(MouseAxisX * LookSensitivity);
-	PossessedPawn->AddControllerPitchInput(MouseAxisY * LookSensitivity);
+	Pawn->AddControllerYawInput(MouseAxisX * LookSensitivity);
+	Pawn->AddControllerPitchInput(MouseAxisY * LookSensitivity);
 
 	// ControlRotation 업데이트
-	ControlRotation.Yaw += MouseAxisX * LookSensitivity;
-	ControlRotation.Pitch = FMath::Clamp(
-	    ControlRotation.Pitch + MouseAxisY * LookSensitivity,
-	    -89.9f, 89.9f);
+	FRotator NewRotation = GetControlRotation();
+	NewRotation.Yaw += MouseAxisX * LookSensitivity;
+	NewRotation.Pitch = FMath::Clamp(NewRotation.Pitch + MouseAxisY * LookSensitivity, -89.9f, 89.9f);
+	SetControlRotation(NewRotation);
 
 	MouseAxisX = MouseAxisY = 0.0f;
 	if (IsMoveInputIgnored())
 		return;
-	const FQuat Rotation = PossessedPawn->GetMovementInputRotation().Quaternion();
+	const FQuat Rotation = Pawn->GetMovementInputRotation().Quaternion();
 	// UE와 같이 축 값(-1~1)만 넘긴다. DeltaTime은 입력을 소비해 실제로 움직이는 쪽(MovementComponent / Pawn Tick)이 곱한다.
 	if (Forward != 0.0f)
-		PossessedPawn->AddMovementInput(Rotation.GetForwardVector(), Forward);
+		Pawn->AddMovementInput(Rotation.GetForwardVector(), Forward);
 	if (Right != 0.0f)
-		PossessedPawn->AddMovementInput(Rotation.GetRightVector(), Right);
-	if (Cast<ADefaultPawn>(PossessedPawn))
+		Pawn->AddMovementInput(Rotation.GetRightVector(), Right);
+	if (Cast<ADefaultPawn>(Pawn))
 	{
 		const float Up = static_cast<float>(bKeyDown[static_cast<int32>(EKeyCode::E)]) -
 		                 static_cast<float>(bKeyDown[static_cast<int32>(EKeyCode::Q)]);
 		if (Up != 0.0f)
-			PossessedPawn->AddMovementInput(FVector(0, 0, 1), Up);
+			Pawn->AddMovementInput(FVector(0, 0, 1), Up);
 	}
 }
 
@@ -60,26 +62,73 @@ void APlayerController::SetIgnoreMoveInput(bool bNewMoveInput)
 	IgnoreMoveInput = bNewMoveInput ? IgnoreMoveInput + 1 : (std::max)(IgnoreMoveInput - 1, 0);
 }
 
+void APlayerController::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+	SpawnPlayerCameraManager();
+}
+
+void APlayerController::SetPlayer(ULocalPlayer* InPlayer)
+{
+	if (Player == InPlayer)
+		return;
+	if (Player)
+		Player->SetPlayerController(nullptr);
+	Player = InPlayer;
+	if (Player)
+	{
+		Player->SetPlayerController(this);
+		GetWorld()->GetPersistentLevel()->PushPendingAutoReceiveInput(this);
+	}
+}
+
+void APlayerController::OnActorDestroyed(const AActor* Actor)
+{
+	if (StartSpot == Actor)
+		StartSpot = nullptr;
+	if (Pawn == Actor)
+		UnPossess();
+	if (PlayerCameraManager == Actor)
+		PlayerCameraManager = nullptr;
+}
+
+void APlayerController::Destroyed()
+{
+	ClearInputState();
+	UnPossess();
+	SetPlayer(nullptr);
+
+	APlayerCameraManager* CameraManager = PlayerCameraManager;
+	PlayerCameraManager = nullptr;
+	if (CameraManager)
+		GetWorld()->DestroyActor(CameraManager);
+	Super::Destroyed();
+}
+
 void APlayerController::Possess(APawn* InPawn)
 {
-	if (PossessedPawn == InPawn)
+	if (Pawn == InPawn)
 		return;
 	UnPossess();
-	PossessedPawn = InPawn;
-	if (PossessedPawn)
+	if (InPawn && InPawn->GetController())
+		InPawn->GetController()->UnPossess();
+	Pawn = InPawn;
+	if (Pawn)
 	{
-		PossessedPawn->PossessedBy(this);
-		ControlRotation = PossessedPawn->GetActorRotation();
+		Pawn->PossessedBy(this);
+		SetControlRotation(Pawn->GetActorRotation());
 	}
 	if (PlayerCameraManager)
-		PlayerCameraManager->SetViewTarget(PossessedPawn);
+		PlayerCameraManager->SetViewTarget(Pawn);
 }
 
 void APlayerController::UnPossess()
 {
-	if (PossessedPawn)
-		PossessedPawn->UnPossessed();
-	PossessedPawn = nullptr;
+	if (Pawn)
+		Pawn->UnPossessed();
+	Pawn = nullptr;
+	if (PlayerCameraManager)
+		PlayerCameraManager->SetViewTarget(nullptr);
 }
 
 void APlayerController::InputKey(int32 Key, bool bDown)
@@ -140,8 +189,10 @@ void APlayerController::SpawnPlayerCameraManager()
 	if (PlayerCameraManager || !GetWorld())
 		return;
 
-	PlayerCameraManager = GetWorld()->SpawnActor<APlayerCameraManager>();
-	PlayerCameraManager->InitializeFor(this);
+	PlayerCameraManager = Cast<APlayerCameraManager>(GetWorld()->SpawnActor(
+	    APlayerCameraManager::StaticClass(), NAME_None, nullptr, EObjectFlags::RF_Transient));
+	if (PlayerCameraManager)
+		PlayerCameraManager->InitializeFor(this);
 }
 void APlayerController::UpdateCameraManager(float DeltaTime)
 {

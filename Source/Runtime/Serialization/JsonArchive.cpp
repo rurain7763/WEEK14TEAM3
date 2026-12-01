@@ -6,6 +6,8 @@
 #include "Engine/Level.h"
 #include "Components/PrimitiveComponent.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
+#include <limits>
 #include "UObject/UObjectHash.h"
 #include "UObject/UObjectIterator.h"
 #include "Components/StaticMeshComponent.h"
@@ -24,7 +26,19 @@
 
 namespace
 {
-	constexpr int32 SceneVersion = 5; // 월드 단위 cm
+	constexpr int32 SceneVersion = 6;
+	constexpr int32 LegacySceneVersion = 5;
+
+	void MigrateLegacyAutoPossess(ULevel& Level)
+	{
+		// Version 5 always possessed the first placed pawn.
+		for (AActor* Actor : Level.GetActors())
+			if (APawn* Pawn = Cast<APawn>(Actor))
+			{
+				Pawn->AutoPossessPlayer = EAutoReceiveInput::Player0;
+				return;
+			}
+	}
 }
 
 bool FJsonArchive::SaveWorldToBytes(UWorld* World, TArray<uint8>& OutBytes)
@@ -68,18 +82,36 @@ bool FJsonArchive::LoadWorldFromBytes(UWorld* World, const TArray<uint8>& Bytes)
 
 	int32 Version = 0;
 	Root << SA_VALUE("Version", Version);
-	if (Version != SceneVersion)
+	if (Version != SceneVersion && Version != LegacySceneVersion)
 	{
-		KRS_LOG(Error, "Load: scene version {} is not supported (expected {})", Version, SceneVersion);
+		KRS_LOG(Error, "Load: scene version {} is not supported (expected {} or {})", Version, LegacySceneVersion, SceneVersion);
 		return false;
 	}
+
+	const FJsonObject* WorldRecord = Formatter.FindField("World");
+	if (!WorldRecord || !WorldRecord->is_object())
+		return false;
+	const auto LevelRecord = WorldRecord->find("PersistentLevel");
+	if (LevelRecord == WorldRecord->end() || !LevelRecord->is_object())
+		return false;
+	const auto ActorsRecord = LevelRecord->find("Actors");
+	if (ActorsRecord == LevelRecord->end() || !ActorsRecord->is_array())
+		return false;
 
 	World->ClearWorld();
 	World->Serialize(Root.EnterRecord("World"));
 	Ar.Close();
 
-	World->GetScene().BuildBVH();
-	return !Reader.IsError();
+	if (Reader.IsError())
+		return false;
+	if (Version == LegacySceneVersion)
+		MigrateLegacyAutoPossess(*World->GetPersistentLevel());
+	if (World->IsInitialized())
+	{
+		World->CreateWorldSettings();
+		World->GetScene().BuildBVH();
+	}
+	return true;
 }
 
 bool FJsonArchive::SaveWorld(UWorld* World, const FString& Path)
@@ -105,20 +137,19 @@ bool FJsonArchive::SaveWorld(UWorld* World, const FString& Path)
 
 bool FJsonArchive::LoadWorld(UWorld* World, const FString& Path)
 {
-	if (!std::filesystem::exists(FPaths::FromUtf8(FPaths::ResolveContentPath(Path))))
-	{
-		KRS_LOG(Warning, "{} is Not Exist!", Path);
-		return false;
-	}
-
-	std::ifstream File(FPaths::FromUtf8(FPaths::ResolveContentPath(Path)), std::ios::binary);
+	const auto ResolvedPath = FPaths::FromUtf8(FPaths::ResolveContentPath(Path));
+	std::ifstream File(ResolvedPath, std::ios::binary | std::ios::ate);
 	if (!File.is_open())
 		return false;
 
+	const std::streamoff Size = File.tellg();
+	if (Size <= 0 || Size > (std::numeric_limits<int32>::max)())
+		return false;
+
 	TArray<uint8> Bytes;
-	Bytes.SetNum(static_cast<int32>(std::filesystem::file_size(Path)));
-	File.read(reinterpret_cast<char*>(Bytes.GetData()), Bytes.Num());
-	if (File.fail())
+	Bytes.SetNum(static_cast<int32>(Size));
+	File.seekg(0);
+	if (!File.read(reinterpret_cast<char*>(Bytes.GetData()), Size))
 		return false;
 
 	return LoadWorldFromBytes(World, Bytes);

@@ -5,6 +5,7 @@
 #include "RecastGeometryExport.h"
 #include "Components/ActorComponent.h"
 #include "Engine/World.h"
+#include "Engine/Level.h"
 #include "UObject/Casts.h"
 
 // UE: static 설정값. Kurisu는 게임 중 NavMesh 재생성(런타임 생성)이 아직 없으므로 정적 내비게이션으로 둔다.
@@ -23,6 +24,13 @@ void UNavigationSystemV1::InitializeForWorld(UWorld& World)
 {
 	// UE는 옥트리가 필요한 내비 데이터가 있을 때만(RequiresNavOctree) 만든다. 지금은 항상 만든다.
 	ConditionalPopulateNavOctree();
+	for (const ULevel* Level : World.GetLevels())
+		for (const AActor* Actor : Level->GetActors())
+			for (UActorComponent* Component : Actor->GetComponents())
+				if (Component->IsRegistered() && Component->bNavigationRelevant)
+					OnComponentRegistered(Component);
+
+	ProcessPendingOctreeUpdates();
 }
 
 void UNavigationSystemV1::CleanUp()
@@ -39,8 +47,6 @@ void UNavigationSystemV1::ConditionalPopulateNavOctree()
 	{
 		DefaultOctreeController.NavOctree->GeometryExportDelegate.Add(&FRecastGeometryExport::ExportElementGeometry);
 
-		// UE는 여기서 이미 월드에 있는 레벨 · 액터 · 컴포넌트를 돌며 등록한다.
-		// Kurisu는 UWorld::Init이 액터보다 먼저 내비 시스템을 만들어 모든 등록 알림을 받으므로 순회하지 않는다.
 	}
 
 	// Add all found elements to octree

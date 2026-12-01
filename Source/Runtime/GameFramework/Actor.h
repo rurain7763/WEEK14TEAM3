@@ -7,6 +7,7 @@
 #include "UObject/UObjectGlobals.h"
 #include "Containers/Set.h"
 #include "Engine/EngineBaseTypes.h"
+#include "Engine/EngineTypes.h"
 #include "Actor.generated.h"
 
 class UWorld;
@@ -22,10 +23,19 @@ public:
 	virtual ~AActor();
 
 	virtual void BeginPlay(); // xx World->AddPrimitive 책임이동 필요
-	bool HasBegunPlay() const { return bHasBegunPlay; }
+	bool HasActorBegunPlay() const { return bHasBegunPlay; }
 	// 액터 자신의 로직. 컴포넌트는 각자의 PrimaryComponentTick으로 따로 실행된다.
 	virtual void Tick(float DeltaTime) {}
-	virtual void EndPlay();
+	void RouteEndPlay(EEndPlayReason::Type EndPlayReason);
+	virtual void Destroyed() { RouteEndPlay(EEndPlayReason::Destroyed); }
+	bool IsActorBeingDestroyed() const { return bActorIsBeingDestroyed; }
+	virtual void EndPlay(EEndPlayReason::Type EndPlayReason);
+
+	virtual void PreInitializeComponents() {}
+	void InitializeComponents();
+	void UninitializeComponents();
+	virtual void PostInitializeComponents() { bActorInitialized = true; }
+	bool IsActorInitialized() const { return bActorInitialized; }
 	// FActorTickFunction이 호출하는 진입점
 	void TickActor(float DeltaTime);
 
@@ -105,4 +115,6 @@ private:
 	UPROPERTY(EditAnywhere)
 	bool bActorEnableCollision = true;
 	bool bHasBegunPlay = false;
+	bool bActorInitialized = false;
+	bool bActorIsBeingDestroyed = false;
 };

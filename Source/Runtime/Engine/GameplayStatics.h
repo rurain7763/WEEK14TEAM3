@@ -16,7 +16,6 @@ struct UGameplayStatics
 	                                float VolumeMultiplier = 1.0f, float PitchMultiplier = 1.0f, float StartTime = 0.0f,
 	                                const FSoundAttenuationSettings* AttenuationSettings = nullptr);
 
-	static void OpenLevel(UWorld* World, const FString& LevelName);
+	static void OpenLevel(UWorld* World, const FString& LevelName, bool bAbsolute = true, const FString& Options = {});
 	static UGameInstance* GetGameInstance(const UWorld* World);
-	static FString ResolveLevelPath(const FString& LevelName);
 };
