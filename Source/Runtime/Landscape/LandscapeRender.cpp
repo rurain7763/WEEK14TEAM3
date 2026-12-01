@@ -4,28 +4,30 @@
 #include "Landscape.h"
 #include "Asset/AssetManager.h"
 #include "Engine/Scene.h"
-#include "Render/GeometryGenerator.h"
 #include "Render/Material.h"
+#include "Render/RenderCommand.h"
 #include "Render/StaticMeshData.h"
 
-TMap<uint32, FLandscapeSharedBuffers> FLandscapeSceneProxy::SharedBuffersMap;
+TMap<uint64, FLandscapeSharedBuffers> FLandscapeSceneProxy::SharedBuffersMap;
 
-void FLandscapeSharedBuffers::CreateIndexBuffer(uint32 ComponentSizeQuads, int32 LODLevel)
+// 주어진 직사각형 청크의 LOD 인덱스 버퍼를 만든다.
+void FLandscapeSharedBuffers::CreateIndexBuffer(int32 QuadsX, int32 QuadsY, int32 LODLevel)
 {
-	const uint32 VertexCount = ComponentSizeQuads + 1;
-	const int32 LODLevelFactor = 1 << LODLevel;
-
-	int32 CurrentComponentSizeQuads = ComponentSizeQuads / LODLevelFactor;
+	const int32 RowStride = QuadsX + 1;
+	const int32 Step = 1 << LODLevel;
 
 	TArray<uint32> Indices;
-	for (int32 VerticalIndex = 0; VerticalIndex < CurrentComponentSizeQuads; VerticalIndex++)
+	for (int32 Y = 0; Y < QuadsY; Y += Step)
 	{
-		for (int32 HorizontalIndex = 0; HorizontalIndex < CurrentComponentSizeQuads; HorizontalIndex++)
+		// 청크 변의 길이가 LOD 간격의 배수가 아니어도 끝 정점을 포함해야 한다.
+		const int32 NextY = FMath::Min(Y + Step, QuadsY);
+		for (int32 X = 0; X < QuadsX; X += Step)
 		{
-			int32 LTIndex = VerticalIndex * (VertexCount * LODLevelFactor) + (HorizontalIndex * LODLevelFactor);
-			int32 RTIndex = LTIndex + LODLevelFactor;
-			int32 LBIndex = LTIndex + (VertexCount * LODLevelFactor);
-			int32 RBIndex = LBIndex + LODLevelFactor;
+			const int32 NextX = FMath::Min(X + Step, QuadsX);
+			const uint32 LTIndex = Y * RowStride + X;
+			const uint32 RTIndex = Y * RowStride + NextX;
+			const uint32 LBIndex = NextY * RowStride + X;
+			const uint32 RBIndex = NextY * RowStride + NextX;
 
 			Indices.Add(LTIndex);
 			Indices.Add(RTIndex);
@@ -39,17 +41,15 @@ void FLandscapeSharedBuffers::CreateIndexBuffer(uint32 ComponentSizeQuads, int32
 	LODIndicesBuffers[LODLevel] = RenderCommand::CreateStaticIndexBuffer(Indices.GetData(), Indices.Num());
 }
 
-void FLandscapeSharedBuffers::CreateIndexBuffers(uint32 ComponentSizeQuads)
+// 모든 청크에 LOD 0을 만들고, 긴 변의 길이에 맞춰 낮은 해상도도 만든다.
+void FLandscapeSharedBuffers::CreateIndexBuffers(int32 QuadsX, int32 QuadsY)
 {
-	uint32 CurrentComponentSizeQuads = ComponentSizeQuads;
-	uint32 LODLevel = 0;
-	while (CurrentComponentSizeQuads >= MinComponentSizeQuads)
+	const int32 MaxQuads = FMath::Max(QuadsX, QuadsY);
+	CreateIndexBuffer(QuadsX, QuadsY, 0);
+	for (int32 LODLevel = 1; LODLevel < MaxIndicesBufferCount && (MaxQuads >> LODLevel) >= MinComponentSizeQuads; ++LODLevel)
 	{
 		MaxLODLevel = LODLevel;
-
-		CreateIndexBuffer(ComponentSizeQuads, LODLevel);
-		CurrentComponentSizeQuads >>= 1;
-		LODLevel++;
+		CreateIndexBuffer(QuadsX, QuadsY, LODLevel);
 	}
 }
 
@@ -83,15 +83,15 @@ void FLandscapeSceneProxy::UpdateMaterialState()
 	}
 }
 
-FLandscapeSharedBuffers* FLandscapeSceneProxy::GetOrCreateSharedBuffers(uint32 ComponentSizeQuads)
+// 가로·세로 쿼드 수가 같은 청크끼리 인덱스 버퍼를 공유한다.
+FLandscapeSharedBuffers* FLandscapeSceneProxy::GetOrCreateSharedBuffers(int32 QuadsX, int32 QuadsY)
 {
-	if (SharedBuffersMap.Contains(ComponentSizeQuads))
-	{
-		return &SharedBuffersMap[ComponentSizeQuads];
-	}
+	const uint64 Key = (static_cast<uint64>(QuadsX) << 32) | static_cast<uint64>(QuadsY);
+	if (FLandscapeSharedBuffers* Existing = SharedBuffersMap.Find(Key))
+		return Existing;
 
-	FLandscapeSharedBuffers& SharedBuffers = SharedBuffersMap.FindOrAdd(ComponentSizeQuads);
-	SharedBuffers.CreateIndexBuffers(ComponentSizeQuads);
+	FLandscapeSharedBuffers& SharedBuffers = SharedBuffersMap.FindOrAdd(Key);
+	SharedBuffers.CreateIndexBuffers(QuadsX, QuadsY);
 
 	return &SharedBuffers;
 }
@@ -99,102 +99,81 @@ FLandscapeSharedBuffers* FLandscapeSceneProxy::GetOrCreateSharedBuffers(uint32 C
 void FLandscapeSceneProxy::MakePlane()
 {
 	ULandscapeComponent* Actual = Cast<ULandscapeComponent>(Component);
-
 	ALandscapeActor* LandscapeActor = Cast<ALandscapeActor>(Actual->GetOwner());
-	if (!LandscapeActor)
+	if (!LandscapeActor || !LandscapeActor->HasHeightMap())
 	{
 		return;
 	}
-
-	if (!LandscapeActor->HasHeightMap())
-	{
-		return;
-	}
-
-	float SizePerChunk = 100.f;
 
 	const int32 SampleBaseX = Actual->GetSectionBaseX();
 	const int32 SampleBaseY = Actual->GetSectionBaseY();
-	const int32 HorizontalSplits = Actual->GetComponentSizeQuads();
-	const int32 VerticalSplits = Actual->GetComponentSizeQuads();
 	const int32 HeightMapWidth = LandscapeActor->GetHeightMapWidth();
 	const int32 HeightMapHeight = LandscapeActor->GetHeightMapHeight();
 	const TArray<uint16>& HeightMap = LandscapeActor->GetHeightMap();
 	const float HeightMapScale = LandscapeActor->GetHeightMapScale();
+	const float SampleSpacing = ALandscapeActor::SampleSpacing;
 
-	FVector2 SampleSize = FVector2(SizePerChunk / VerticalSplits, SizePerChunk / HorizontalSplits);
-
-	auto PlaneData = FGeometryGenerator::CreatePlane(SizePerChunk, HorizontalSplits, VerticalSplits, FVector4(1.0f, 1.0f, 1.0f, 1.0f));
-
-	int32 VerticalPoints = VerticalSplits + 1;
-	int32 HorizontalPoints = HorizontalSplits + 1;
-	const float InvMaxCol = HeightMapWidth > 1 ? 1.0f / static_cast<float>(HeightMapWidth - 1) : 0.0f;
-	const float InvMaxRow = HeightMapHeight > 1 ? 1.0f / static_cast<float>(HeightMapHeight - 1) : 0.0f;
-	for (int32 i = 0; i < VerticalPoints; i++)
+	const int32 TotalQuadsX = FMath::Max(1, HeightMapWidth - 1);
+	const int32 TotalQuadsY = FMath::Max(1, HeightMapHeight - 1);
+	const int32 QuadsX = FMath::Min(Actual->GetComponentSizeQuads(), TotalQuadsX - SampleBaseX);
+	const int32 QuadsY = FMath::Min(Actual->GetComponentSizeQuads(), TotalQuadsY - SampleBaseY);
+	if (HeightMapWidth < 1 || HeightMapHeight < 1 || static_cast<int64>(HeightMapWidth) * HeightMapHeight != HeightMap.Num() ||
+	    SampleBaseX < 0 || SampleBaseY < 0 || QuadsX < 1 || QuadsY < 1)
 	{
-		for (int32 j = 0; j < HorizontalPoints; j++)
-		{
-			int32 VertexIndex = i * HorizontalPoints + j;
-			FVertex& Vertex = PlaneData->Vertices[VertexIndex];
-
-			const int32 SampleRow = SampleBaseY + i;
-			const int32 SampleColumn = SampleBaseX + j;
-			const int32 HeightMapIndex = SampleRow * HeightMapWidth + SampleColumn;
-
-			// SplatMap은 지형 전체를 한 장으로 덮으므로 청크 로컬 UV 대신 전체 0..1 Splat UV를 쓴다.
-			Vertex.UV = FVector2(static_cast<float>(SampleColumn) * InvMaxCol,
-			                     static_cast<float>(SampleRow) * InvMaxRow);
-
-			if (HeightMapIndex < HeightMap.Num())
-			{
-				const float TargetHeight = HeightMap[HeightMapIndex] * HeightMapScale;
-				Vertex.Position.Z = FMath::Max(TargetHeight, Vertex.Position.Z);
-			}
-		}
+		VertexBuffer.reset();
+		SharedBuffers = nullptr;
+		LocalBounds = FBox{};
+		return;
 	}
 
-	// NOTE: 중앙차분 (이웃 점들로 부터 노말을 구한다)
-	for (int32 i = 0; i < VerticalPoints; i++)
+	const int32 RowStride = QuadsX + 1;
+	FStaticMeshData PlaneData;
+	PlaneData.Vertices.SetNum(RowStride * (QuadsY + 1));
+	for (int32 Y = 0; Y <= QuadsY; ++Y)
 	{
-		for (int32 j = 0; j < HorizontalPoints; j++)
+		const int32 GridY = SampleBaseY + Y;
+		const int32 Row = FMath::Min(GridY, HeightMapHeight - 1);
+		const int32 UpRow = FMath::Max(0, Row - 1);
+		const int32 DownRow = FMath::Min(Row + 1, HeightMapHeight - 1);
+		for (int32 X = 0; X <= QuadsX; ++X)
 		{
-			int32 VertexIndex = i * HorizontalPoints + j;
-			FVertex& Vertex = PlaneData->Vertices[VertexIndex];
+			const int32 GridX = SampleBaseX + X;
+			// 한 픽셀뿐인 축은 같은 값을 재사용해야 평면을 만들 수 있다.
+			const int32 Column = FMath::Min(GridX, HeightMapWidth - 1);
+			const int32 LeftColumn = FMath::Max(0, Column - 1);
+			const int32 RightColumn = FMath::Min(Column + 1, HeightMapWidth - 1);
+			FVertex& Vertex = PlaneData.Vertices[Y * RowStride + X];
+			Vertex.Position = FVector((QuadsY * 0.5f - Y) * SampleSpacing, (X - QuadsX * 0.5f) * SampleSpacing,
+			                          FMath::Max(0.f, HeightMap[Row * HeightMapWidth + Column] * HeightMapScale));
+			Vertex.UV = FVector2(static_cast<float>(GridX) / TotalQuadsX, static_cast<float>(GridY) / TotalQuadsY);
 
-			const int32 SampleRow = SampleBaseY + i;
-			const int32 SampleColumn = SampleBaseX + j;
-
-			int32 LeftHeightIndex = SampleColumn - 1 < 0 ? SampleRow * HeightMapWidth : SampleRow * HeightMapWidth + SampleColumn - 1;
-			int32 RightHeightIndex = SampleColumn + 1 >= HeightMapWidth ? SampleRow * HeightMapWidth + SampleColumn : SampleRow * HeightMapWidth + SampleColumn + 1;
-			FVector LR = FVector(0.f, SampleSize.Y * (RightHeightIndex - LeftHeightIndex), HeightMap[RightHeightIndex] - HeightMap[LeftHeightIndex]);
-			LR.Z *= HeightMapScale;
-
-			int32 UpVertexIndex = SampleRow - 1 < 0 ? SampleColumn : (SampleRow - 1) * HeightMapWidth + SampleColumn;
-			int32 BotVertexIndx = SampleRow + 1 >= HeightMapHeight ? SampleRow * HeightMapWidth + SampleColumn : (SampleRow + 1) * HeightMapWidth + SampleColumn;
-			FVector UB = FVector(SampleSize.X * (UpVertexIndex - BotVertexIndx) / HeightMapWidth, 0.f, HeightMap[BotVertexIndx] - HeightMap[UpVertexIndex]);
-			UB.Z *= HeightMapScale;
-
+			// 청크 경계의 양쪽이 같은 노멀을 얻도록 원본 높이맵의 이웃을 사용한다.
+			const float DeltaX = (HeightMap[Row * HeightMapWidth + RightColumn] - HeightMap[Row * HeightMapWidth + LeftColumn]) * HeightMapScale;
+			const float DeltaY = (HeightMap[DownRow * HeightMapWidth + Column] - HeightMap[UpRow * HeightMapWidth + Column]) * HeightMapScale;
+			const FVector LR(0.f, FMath::Max(1, RightColumn - LeftColumn) * SampleSpacing, DeltaX);
+			const FVector UB(-FMath::Max(1, DownRow - UpRow) * SampleSpacing, 0.f, DeltaY);
 			Vertex.Normal = FVector::Cross(LR, UB).Normalized();
 		}
 	}
 
-	PlaneData->RecalculateAABB();
-
-	VertexBuffer = RenderCommand::CreateStaticVertexBuffer(PlaneData->Vertices.GetData(), sizeof(FVertex) * static_cast<uint32>(PlaneData->Vertices.size()), sizeof(FVertex));
-	SharedBuffers = GetOrCreateSharedBuffers(Actual->GetComponentSizeQuads());
-
-	LocalBounds = PlaneData->AABB;
+	PlaneData.RecalculateAABB();
+	VertexBuffer = RenderCommand::CreateStaticVertexBuffer(PlaneData.Vertices.GetData(), sizeof(FVertex) * PlaneData.Vertices.Num(), sizeof(FVertex));
+	SharedBuffers = GetOrCreateSharedBuffers(QuadsX, QuadsY);
+	LocalBounds = PlaneData.AABB;
 }
 
 void FLandscapeSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View)
 {
+	if (!VertexBuffer || !SharedBuffers)
+		return;
+
 	const FAABB& Bounds = GetBounds();
 
 	FVertexBuffer* TargetVertexBuffer = VertexBuffer.get();
 
 	FVector ToView = View.CameraPosition - Bounds.Center;
 
-	int32 LODLevel = ToView.SizeSquared() / (200.f * 200.f);
+	int32 LODLevel = static_cast<int32>(FMath::Min(ToView.SizeSquared() / (200.f * 200.f), static_cast<float>(SharedBuffers->MaxLODLevel)));
 
 	// NOTE: LOD 강제 테스트 코드
 	#if 0
@@ -213,6 +192,8 @@ void FLandscapeSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, const FVi
 	LODLevel = FMath::Clamp(LODLevel, 0, SharedBuffers->MaxLODLevel);
 
 	FIndexBuffer* TargetIndexBuffer = SharedBuffers->GetIndexBuffer(LODLevel);
+	if (!TargetIndexBuffer)
+		return;
 
 	VertexFactory.Init(TargetVertexBuffer, TargetIndexBuffer);
 

@@ -31,7 +31,6 @@
 #include "Components/ProjectileMovementComponent.h"
 #include "Components/ParticleSystemComponent.h"
 #include "Landscape/Landscape.h"
-#include "Landscape/LandscapeComponent.h"
 #include "Particles/ParticleSystem.h"
 #include "Particles/ParticleSystemFile.h"
 
@@ -2133,8 +2132,15 @@ namespace
 		return true;
 	}
 
+	enum class ELandscapeHeightMapImport
+	{
+		None,
+		TestRaw,
+		Png,
+	};
+
 	// 클래스 계층을 따라 올라가며 각 단계의 프로퍼티를 표시
-	bool DrawProperties(UObject* Object, ImFont* CustomFont, bool* bImportTestHeightMap = nullptr)
+	bool DrawProperties(UObject* Object, ImFont* CustomFont, ELandscapeHeightMapImport* HeightMapImport = nullptr)
 	{
 		if (!Object)
 		{
@@ -2142,7 +2148,7 @@ namespace
 		}
 
 		bool bChanged = false;
-		auto* Landscape = bImportTestHeightMap ? Cast<ALandscapeActor>(Object) : nullptr;
+		auto* Landscape = HeightMapImport ? Cast<ALandscapeActor>(Object) : nullptr;
 
 		TArray<UClass*> ClassChain;
 		for (UClass* Class = Object->GetClass(); Class; Class = Class->Super)
@@ -2196,9 +2202,14 @@ namespace
 						ImGui::TableSetColumnIndex(0);
 						DrawPropertyGridLabel("Heightmap");
 						ImGui::TableSetColumnIndex(1);
+						if (ImGui::Button("Import PNG...##HeightMap"))
+							*HeightMapImport = ELandscapeHeightMapImport::Png;
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("Converts each PNG pixel to one height sample.");
 						const bool bHasHeightMap = !Landscape->GetHeightMap().IsEmpty();
 						ImGui::BeginDisabled(bHasHeightMap);
-						*bImportTestHeightMap = ImGui::Button("Import Test RAW");
+						if (ImGui::Button("Import Test RAW"))
+							*HeightMapImport = ELandscapeHeightMapImport::TestRaw;
 						ImGui::EndDisabled();
 						if (bHasHeightMap && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 							ImGui::SetTooltip("Test import is available before height data is loaded.");
@@ -4113,8 +4124,8 @@ void FDetailsPanel::OnRender()
 		UActorComponent* SelectCandidateComponent = TargetComponent;
 
 		DrawActorHeader(TargetActor, TargetComponent, UndoHistory);
-		auto* LandscapeTestActor = Cast<ALandscapeActor>(TargetActor);
-		bool bImportTestHeightMap = false;
+		auto* Landscape = Cast<ALandscapeActor>(TargetActor);
+		ELandscapeHeightMapImport HeightMapImport = ELandscapeHeightMapImport::None;
 		DrawCompoenetList(TargetActor, TargetComponent);
 		ImGui::Separator();
 
@@ -4147,7 +4158,7 @@ void FDetailsPanel::OnRender()
 
 		// 액터 -> 컴포넌트 순으로, 클래스별 프로퍼티 표시
 		ImGui::PushID(TargetActor);
-		DrawProperties(TargetActor, CustomFont, &bImportTestHeightMap);
+		DrawProperties(TargetActor, CustomFont, &HeightMapImport);
 		ImGui::PopID();
 
 		if (TargetComponent)
@@ -4259,35 +4270,34 @@ void FDetailsPanel::OnRender()
 			PendingDeleteComponent = nullptr;
 		}
 
-		if (LandscapeTestActor && bImportTestHeightMap)
+		if (Landscape && HeightMapImport != ELandscapeHeightMapImport::None)
 		{
-			const std::filesystem::path Fixture = "TestData/Terrain257x257_Centi_LE16.raw";
-			std::error_code FileError;
-			const auto FileSize = std::filesystem::file_size(FPaths::EngineDir() / Fixture, FileError);
-			if (!FileError && FileSize == 257 * 257 * sizeof(uint16))
+			const bool bImportPng = HeightMapImport == ELandscapeHeightMapImport::Png;
+			const fs::path Path = bImportPng
+			    ? FEditorFileUtils::OpenPngFileDialog(L"Import Heightmap PNG")
+			    : fs::path("TestData/Terrain257x257_Centi_LE16.raw");
+			if (!Path.empty())
 			{
-				// Clear serialized test chunks before the fixture import creates replacements.
+				// 기존 청크가 삭제되기 전에 에디터가 가진 선택 포인터를 비운다.
+				UActorComponent* PreviousSelection = TargetComponent;
 				SelectComponent(nullptr);
 				if (FOutline* Outline = GEditor ? GEditor->GetOutline() : nullptr)
 					Outline->SetTarget(nullptr);
-				const auto PreviousComponents = LandscapeTestActor->GetComponents();
-				for (UActorComponent* Component : PreviousComponents)
+
+				const bool bImported = bImportPng ? Landscape->ImportHeightMapPng(Path) : Landscape->Import(Path);
+				if (bImported)
 				{
-					if (Cast<ULandscapeComponent>(Component))
-						LandscapeTestActor->DestroyComponent(Component);
+					Landscape->RegisterAllComponents();
+					SelectComponent(Landscape->GetRootComponent());
 				}
-				LandscapeTestActor->Import(Fixture);
-				for (UActorComponent* Component : LandscapeTestActor->GetComponents())
+				else
 				{
-					if (auto* Chunk = Cast<ULandscapeComponent>(Component))
-						Chunk->SetupAttachment(LandscapeTestActor->GetRootComponent(), EAttachmentRule::KeepWorld);
+					SelectComponent(PreviousSelection);
+					if (bImportPng)
+						MessageBoxW(GetActiveWindow(), L"Could not read the selected PNG.", L"Import Heightmap PNG", MB_OK | MB_ICONERROR);
+					else
+						KRS_LOG(Warning, "Cannot import landscape test RAW: missing file or unexpected size");
 				}
-				LandscapeTestActor->RegisterAllComponents();
-				SelectComponent(LandscapeTestActor->GetRootComponent());
-			}
-			else
-			{
-				KRS_LOG(Warning, "Cannot import landscape test RAW: missing file or unexpected size");
 			}
 		}
 	}

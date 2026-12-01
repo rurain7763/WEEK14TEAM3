@@ -4,6 +4,7 @@
 #include "DDSTextureLoader11.h"
 
 #include <algorithm>
+#include <memory>
 
 #define STB_IMAGE_IMPLEMENTATION // 이미 다른 곳에 있으면 여기선 빼세요
 #define STBI_WINDOWS_UTF8        // 프로젝트 폴더의 한글 경로도 UTF-8로 읽는다.
@@ -32,6 +33,35 @@ FImageData ImageLoader::Load(const FString& Path)
 	Result.BytesPerPixel = 4;
 	Result.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
 	return Result;
+}
+
+// PNG의 해상도를 유지하며 픽셀 하나를 16비트 밝기 샘플 하나로 읽는다.
+TArray<uint16> ImageLoader::LoadGrayscale16Png(const std::filesystem::path& Path, int32& OutWidth, int32& OutHeight)
+{
+	FILE* FileHandle = nullptr;
+	if (_wfopen_s(&FileHandle, Path.c_str(), L"rb") != 0)
+		return {};
+	std::unique_ptr<FILE, decltype(&fclose)> File(FileHandle, fclose);
+
+	const uint8 PngSignature[] = {137, 80, 78, 71, 13, 10, 26, 10};
+	uint8 Signature[sizeof(PngSignature)] = {};
+	if (fread(Signature, 1, sizeof(Signature), File.get()) != sizeof(Signature) ||
+	    memcmp(Signature, PngSignature, sizeof(Signature)) != 0)
+		return {};
+	rewind(File.get());
+
+	int SourceWidth = 0, SourceHeight = 0;
+	std::unique_ptr<stbi_us, decltype(&stbi_image_free)> Pixels(
+	    stbi_load_from_file_16(File.get(), &SourceWidth, &SourceHeight, nullptr, STBI_grey), stbi_image_free);
+	if (!Pixels)
+		return {};
+
+	TArray<uint16> Samples;
+	Samples.SetNum(SourceWidth * SourceHeight);
+	memcpy(Samples.GetData(), Pixels.get(), static_cast<size_t>(Samples.Num()) * sizeof(uint16));
+	OutWidth = SourceWidth;
+	OutHeight = SourceHeight;
+	return Samples;
 }
 
 FImageData ImageLoader::LoadHDR(const FString& Path)

@@ -21,12 +21,15 @@ class ALandscapeActor : public AActor
 
 public:
 	static constexpr int32 MaxLayerCount = 4;
+	static constexpr int32 QuadsPerChunk = 64;
+	static constexpr float SampleSpacing = 100.f / QuadsPerChunk;
 
 	ALandscapeActor();
 
 	void Serialize(FStructuredArchive::FRecord Record) override;
 
-	void Import(const std::filesystem::path& InHeightMapPath);
+	bool Import(const std::filesystem::path& InHeightMapPath);
+	bool ImportHeightMapPng(const std::filesystem::path& InHeightMapPath);
 
 	void SetSplatMap(UTexture2D* InSplatMap);
 	void SetLayerAlbedo(int32 LayerIndex, UTexture2D* InAlbedo);
@@ -74,6 +77,7 @@ public:
 	}
 
 private:
+	void ApplyHeightMap(TArray<uint16>&& Samples, int32 Width, int32 Height);
 	void Build();
 	void LoadDefaultSplatTexturesIfAvailable();
 

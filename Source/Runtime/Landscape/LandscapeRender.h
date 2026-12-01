@@ -11,7 +11,7 @@ class UStaticMesh;
 struct FLandscapeSharedBuffers
 {
 	const static int32 MaxIndicesBufferCount = 5;
-	const static uint32 MinComponentSizeQuads = 8;
+	const static int32 MinComponentSizeQuads = 8;
 
 	struct FIndexBufferEntry
 	{
@@ -19,10 +19,10 @@ struct FLandscapeSharedBuffers
 	};
 
 	TUniquePtr<FIndexBuffer> LODIndicesBuffers[MaxIndicesBufferCount];
-	int32 MaxLODLevel;
+	int32 MaxLODLevel = 0;
 
-	void CreateIndexBuffer(uint32 ComponentSizeQuads, int32 LODLevel);
-	void CreateIndexBuffers(uint32 ComponentSizeQuads);
+	void CreateIndexBuffer(int32 QuadsX, int32 QuadsY, int32 LODLevel);
+	void CreateIndexBuffers(int32 QuadsX, int32 QuadsY);
 
 	inline FIndexBuffer* GetIndexBuffer(uint32 LODLevel) const
 	{
@@ -46,12 +46,12 @@ public:
 	}
 
 private:
-	static FLandscapeSharedBuffers* GetOrCreateSharedBuffers(uint32 ComponentSizeQuads);
+	static FLandscapeSharedBuffers* GetOrCreateSharedBuffers(int32 QuadsX, int32 QuadsY);
 
 	void MakePlane();
 
 private:
-	static TMap<uint32, FLandscapeSharedBuffers> SharedBuffersMap;
+	static TMap<uint64, FLandscapeSharedBuffers> SharedBuffersMap;
 
 	UStaticMesh* LandscapeMesh = nullptr;
 	FLocalVertexFactory VertexFactory;

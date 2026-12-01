@@ -25,6 +25,7 @@ class ImageLoader
 {
 public:
 	static FImageData Load(const FString& Path);
+	static TArray<uint16> LoadGrayscale16Png(const std::filesystem::path& Path, int32& OutWidth, int32& OutHeight);
 	static FImageData LoadHDR(const FString& Path);
 	static FImageData LoadDDS(const FString& Path);
 	static FImageData LoadAuto(const FString& Path);
