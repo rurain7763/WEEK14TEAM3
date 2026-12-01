@@ -6,11 +6,6 @@ ULandscapeComponent::ULandscapeComponent()
 {
 }
 
-FPrimitiveSceneProxy* ULandscapeComponent::CreateSceneProxy()
-{
-	return new FLandscapeSceneProxy(this);
-}
-
 void ULandscapeComponent::SetSectionBase(int32 X, int32 Y)
 {
 	if (SectionBaseX == X && SectionBaseY == Y)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameFramework/Actor.h"
+#include "Math/EngineMath.h"
 #include "Render/ObjectConstants.h"
 #include "Landscape.generated.h"
 
@@ -24,7 +25,6 @@ public:
 	static constexpr int32 ChannelsPerWeightmap = FLandscapeMaterialConstants::ChannelsPerWeightmap;
 	static constexpr int32 MaxLayerCount = FLandscapeMaterialConstants::LayerCount;
 	static constexpr int32 QuadsPerChunk = 64;
-	static constexpr float SampleSpacing = 100.f / QuadsPerChunk;
 
 	ALandscapeActor();
 
@@ -58,6 +58,12 @@ public:
 		return HeightMapScale;
 	}
 
+	// 높이맵의 인접 정점 사이 수평 거리를 월드 단위로 반환한다.
+	inline float GetSampleSpacing() const
+	{
+		return SampleSpacing;
+	}
+
 	inline int32 GetHeightMapWidth() const
 	{
 		return HeightMapWidth;
@@ -86,7 +92,10 @@ private:
 
 private:
 	UPROPERTY(EditAnywhere)
-	float HeightMapScale = 0.01f;
+	float HeightMapScale = 1.f;
+
+	UPROPERTY()
+	float SampleSpacing = MetersToWorld;
 
 	UPROPERTY()
 	int32 HeightMapWidth = 0;

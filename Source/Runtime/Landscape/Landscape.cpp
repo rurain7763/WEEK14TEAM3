@@ -36,9 +36,15 @@ ALandscapeActor::ALandscapeActor()
 
 void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 {
-	Super::Serialize(Record);
-
 	FArchive& Ar = Record.GetUnderlyingArchive();
+	if (Ar.IsLoading())
+	{
+		// 스케일 값을 저장하지 않은 이전 씬에는 당시 기본값을 사용한다.
+		SampleSpacing = MetersToWorld / QuadsPerChunk;
+		HeightMapScale = 0.01f;
+	}
+
+	Super::Serialize(Record);
 
 	if (auto HeightMapSlot = Record.TryEnterField("HeightMap", true))
 	{

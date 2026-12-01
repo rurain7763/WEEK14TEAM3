@@ -10,6 +10,12 @@
 
 TMap<uint64, FLandscapeSharedBuffers> FLandscapeSceneProxy::SharedBuffersMap;
 
+// 프록시 할당과 머티리얼 갱신이 같은 객체 크기로 컴파일되도록 여기서 생성한다.
+FPrimitiveSceneProxy* ULandscapeComponent::CreateSceneProxy()
+{
+	return new FLandscapeSceneProxy(this);
+}
+
 // 주어진 직사각형 청크의 LOD 인덱스 버퍼를 만든다.
 void FLandscapeSharedBuffers::CreateIndexBuffer(int32 QuadsX, int32 QuadsY, int32 LODLevel)
 {
@@ -111,7 +117,7 @@ void FLandscapeSceneProxy::MakePlane()
 	const int32 HeightMapHeight = LandscapeActor->GetHeightMapHeight();
 	const TArray<uint16>& HeightMap = LandscapeActor->GetHeightMap();
 	const float HeightMapScale = LandscapeActor->GetHeightMapScale();
-	const float SampleSpacing = ALandscapeActor::SampleSpacing;
+	const float SampleSpacing = LandscapeActor->GetSampleSpacing();
 
 	const int32 TotalQuadsX = FMath::Max(1, HeightMapWidth - 1);
 	const int32 TotalQuadsY = FMath::Max(1, HeightMapHeight - 1);
@@ -169,11 +175,14 @@ void FLandscapeSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, const FVi
 
 	const FAABB& Bounds = GetBounds();
 
+	const auto* LandscapeActor = static_cast<const ALandscapeActor*>(Component->GetOwner());
+	// 청크가 커져도 같은 비율의 거리에서 LOD가 바뀌도록 정점 간격을 사용한다.
+	const float LODBaseDistance = 2.f * ALandscapeActor::QuadsPerChunk * LandscapeActor->GetSampleSpacing();
+	const float DistanceInLODUnitsSquared =
+	    (View.CameraPosition - Bounds.Center).SizeSquared() / (LODBaseDistance * LODBaseDistance);
 	FVertexBuffer* TargetVertexBuffer = VertexBuffer.get();
 
-	FVector ToView = View.CameraPosition - Bounds.Center;
-
-	int32 LODLevel = static_cast<int32>(FMath::Min(ToView.SizeSquared() / (200.f * 200.f), static_cast<float>(SharedBuffers->MaxLODLevel)));
+	int32 LODLevel = static_cast<int32>(FMath::Min(DistanceInLODUnitsSquared, static_cast<float>(SharedBuffers->MaxLODLevel)));
 
 	// NOTE: LOD 강제 테스트 코드
 	#if 0
