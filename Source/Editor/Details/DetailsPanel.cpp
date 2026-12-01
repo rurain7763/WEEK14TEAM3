@@ -2113,6 +2113,26 @@ namespace
 		return true;
 	}
 
+	// SplatMap PNG를 가져오거나 기본 맵을 만들어 선택한 지형에 적용한다.
+	bool DrawLandscapeSplatMapActions(ALandscapeActor& Landscape)
+	{
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		DrawPropertyGridLabel("Splat Map");
+		ImGui::TableSetColumnIndex(1);
+
+		UTexture2D* Texture = nullptr;
+		if (ImGui::Button("Import PNG..."))
+			Texture = FEditorFileUtils::ImportSplatMap();
+		if (ImGui::Button("Create Default"))
+			Texture = FEditorFileUtils::CreateDefaultSplatMap();
+		if (!Texture)
+			return false;
+
+		Landscape.SetSplatMap(Texture);
+		return true;
+	}
+
 	// 클래스 계층을 따라 올라가며 각 단계의 프로퍼티를 표시
 	bool DrawProperties(UObject* Object, ImFont* CustomFont, bool* bImportTestHeightMap = nullptr)
 	{
@@ -2122,7 +2142,7 @@ namespace
 		}
 
 		bool bChanged = false;
-		const auto* Landscape = bImportTestHeightMap ? Cast<ALandscapeActor>(Object) : nullptr;
+		auto* Landscape = bImportTestHeightMap ? Cast<ALandscapeActor>(Object) : nullptr;
 
 		TArray<UClass*> ClassChain;
 		for (UClass* Class = Object->GetClass(); Class; Class = Class->Super)
@@ -2182,6 +2202,7 @@ namespace
 						ImGui::EndDisabled();
 						if (bHasHeightMap && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 							ImGui::SetTooltip("Test import is available before height data is loaded.");
+						bChanged |= DrawLandscapeSplatMapActions(*Landscape);
 					}
 					EndPropertyGridTable();
 				}
