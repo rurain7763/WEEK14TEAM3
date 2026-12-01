@@ -9,6 +9,8 @@
 class UActorComponent;
 class ANavigationData;
 class ANavMeshBoundsVolume;
+struct FPathFindingQuery;
+struct FPathFindingResult;
 
 // UE: NavigationSystem/Public/NavigationSystem.h
 UCLASS()
@@ -74,6 +76,16 @@ public:
 
 	// 내비 데이터 전체를 다음 Tick에 처음부터 다시 만든다
 	void RequestFullRebuild() { bFullRebuildRequested = true; }
+
+	// ---- 경로 질의 ----
+
+	// UE: FindPathSync(const FNavAgentProperties&, FPathFindingQuery Query, ...). 에이전트가 하나라 뺐다.
+	// 질의의 NavData가 비어 있으면 MainNavData를 쓰고, 그것도 없으면 Error다.
+	FPathFindingResult FindPathSync(FPathFindingQuery Query) const;
+
+	// 내비 데이터가 빌드를 끝냈다 (UE: OnNavigationGenerationFinishedDelegate.Broadcast).
+	// Kurisu는 델리게이트가 없어 같은 월드의 ANavigationTestingActor를 직접 다시 찾게 한다.
+	void OnNavigationGenerationFinished(ANavigationData& NavData);
 
 	// ---- 갱신 잠금 ----
 

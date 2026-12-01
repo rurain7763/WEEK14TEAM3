@@ -673,7 +673,7 @@ bool FRecastNavMeshGenerator::RebuildAll()
 	{
 		// 볼륨이 없다: 빈 NavMesh로 둔다
 		DestNavMesh->GetRecastNavMeshImpl()->SetRecastMesh(nullptr);
-		DestNavMesh->RequestDrawingUpdate();
+		DestNavMesh->OnNavMeshGenerationFinished();
 		KRS_LOG(Info, "RecastNavMesh RebuildAll: no NavMeshBoundsVolume");
 		return true;
 	}
@@ -712,7 +712,7 @@ bool FRecastNavMeshGenerator::RebuildAll()
 		}
 	}
 
-	DestNavMesh->RequestDrawingUpdate();
+	DestNavMesh->OnNavMeshGenerationFinished();
 
 	const FPImplRecastNavMesh* Impl = DestNavMesh->GetRecastNavMeshImpl();
 	KRS_LOG(Info, "RecastNavMesh RebuildAll: tiles {}x{} (built {}, failed {}), input tris {}, navmesh tiles {}, polys {}",
@@ -789,7 +789,7 @@ void FRecastNavMeshGenerator::RebuildDirtyAreas(const TArray<FNavigationDirtyAre
 		GenerateAndReplaceTile(Tile.first, Tile.second, NumInputTriangles);
 	}
 
-	DestNavMesh->RequestDrawingUpdate();
+	DestNavMesh->OnNavMeshGenerationFinished();
 
 	const FPImplRecastNavMesh* Impl = DestNavMesh->GetRecastNavMeshImpl();
 	KRS_LOG(Info, "RecastNavMesh RebuildDirtyAreas: {} areas -> {} tiles rebuilt, navmesh tiles {}, polys {}",

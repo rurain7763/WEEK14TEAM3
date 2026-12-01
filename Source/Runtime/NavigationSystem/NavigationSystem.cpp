@@ -6,6 +6,8 @@
 #include "RecastGeometryExport.h"
 #include "NavMesh/NavMeshBoundsVolume.h"
 #include "NavMesh/RecastNavMesh.h"
+#include "NavigationTestingActor.h"
+#include "UObject/UObjectIterator.h"
 #include "Components/ActorComponent.h"
 #include "Engine/World.h"
 #include "UObject/Casts.h"
@@ -313,6 +315,36 @@ void UNavigationSystemV1::UnregisterNavData(ANavigationData* NavData)
 	if (MainNavData == NavData)
 	{
 		MainNavData = NavDataSet.Num() > 0 ? NavDataSet[0] : nullptr;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 경로 질의
+// ---------------------------------------------------------------------------
+
+FPathFindingResult UNavigationSystemV1::FindPathSync(FPathFindingQuery Query) const
+{
+	if (Query.NavData == nullptr)
+	{
+		Query.NavData = MainNavData;
+	}
+	if (Query.NavData == nullptr)
+	{
+		return FPathFindingResult(ENavigationQueryResult::Error);
+	}
+	return Query.NavData->FindPath(Query);
+}
+
+void UNavigationSystemV1::OnNavigationGenerationFinished(ANavigationData& NavData)
+{
+	UWorld* World = Cast<UWorld>(GetOuter());
+	for (TObjectIterator<ANavigationTestingActor> It; It; ++It)
+	{
+		ANavigationTestingActor* TestingActor = *It;
+		if (TestingActor && TestingActor->GetWorld() == World)
+		{
+			TestingActor->OnNavigationGenerationFinished(NavData);
+		}
 	}
 }
 
