@@ -4,6 +4,7 @@
 
 enum class EFbxImportMode : uint32;
 class UTexture2D;
+struct FImageData;
 
 class FEditorFileUtils
 {
@@ -18,6 +19,7 @@ public:
 	static std::filesystem::path OpenPngFileDialog(const wchar_t* Title);
 	static UTexture2D* ImportSplatMap();
 	static UTexture2D* CreateDefaultSplatMap();
+	static void ExportSplatMap(FImageData Image, int32 MapIndex);
 
 	static FString CurrentScenePath;
 

@@ -2112,7 +2112,7 @@ namespace
 		return true;
 	}
 
-	// 지형의 SplatMap을 표시하고 선택, 가져오기, 기본 맵 생성으로 교체한다.
+	// SplatMap 슬롯에서 원본을 지정하거나 현재 가중치를 PNG로 내보낸다.
 	bool DrawLandscapeSplatMap(ALandscapeActor& Landscape, int32 MapIndex)
 	{
 		ImGui::PushID(MapIndex);
@@ -2131,6 +2131,13 @@ namespace
 			Texture = FEditorFileUtils::CreateDefaultSplatMap();
 		if (Texture)
 			Landscape.SetSplatMap(MapIndex, Texture);
+
+		const UTexture2D* Rendered = Landscape.GetRenderedSplatMap(MapIndex);
+		const FTexture2D* Resource = Rendered ? Rendered->GetResource() : nullptr;
+		ImGui::BeginDisabled(!Resource || Resource->GetFormat() != DXGI_FORMAT_R8G8B8A8_UNORM);
+		if (ImGui::Button("Export PNG..."))
+			FEditorFileUtils::ExportSplatMap(Landscape.ReadSplatMapImage(MapIndex), MapIndex);
+		ImGui::EndDisabled();
 
 		const bool bPicked = DrawTexturePicker(Landscape.GetSplatMap(MapIndex), "##SplatMap",
 		                                      [&Landscape, MapIndex](UTexture2D* Picked) { Landscape.SetSplatMap(MapIndex, Picked); });

@@ -8,6 +8,7 @@
 #include "Serialization/JsonArchive.h"
 #include "Core/Misc/Paths.h"
 #include "Editor/Asset/FbxImporter/FbxImporter.h"
+#include "Render/ImageLoader.h"
 
 FString FEditorFileUtils::CurrentScenePath = "";
 
@@ -31,35 +32,49 @@ namespace
 		return Error ? fs::path{} : Path;
 	}
 
-	// R 채널만 켜진 한 픽셀을 알파가 있는 PNG로 저장한다.
-	bool WriteDefaultSplatMapPng(const fs::path& Path)
+	// 가중치 네 채널을 알파가 있는 PNG로 저장한다.
+	bool WriteSplatMapPng(const fs::path& Path, UINT Width, UINT Height, BYTE* BgraPixels)
 	{
 		const HRESULT ComResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 		if (FAILED(ComResult) && ComResult != RPC_E_CHANGED_MODE)
 			return false;
 
-		const bool bSaved = [&Path]()
+		// COM을 해제하기 전에 인코더와 스트림을 닫는다.
+		const bool bSaved = [&]()
 		{
 			Microsoft::WRL::ComPtr<IWICImagingFactory> Factory;
 			Microsoft::WRL::ComPtr<IWICStream> Stream;
 			Microsoft::WRL::ComPtr<IWICBitmapEncoder> Encoder;
 			Microsoft::WRL::ComPtr<IWICBitmapFrameEncode> Frame;
 			WICPixelFormatGUID Format = GUID_WICPixelFormat32bppBGRA;
-			// A 채널은 투명도가 아니라 3번 레이어의 가중치이므로 0을 그대로 둔다.
-			BYTE Pixel[] = {0, 0, 255, 0};
+			const UINT RowPitch = Width * 4;
 			return SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&Factory))) &&
 			       SUCCEEDED(Factory->CreateStream(&Stream)) &&
 			       SUCCEEDED(Stream->InitializeFromFilename(Path.c_str(), GENERIC_WRITE)) &&
 			       SUCCEEDED(Factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &Encoder)) &&
 			       SUCCEEDED(Encoder->Initialize(Stream.Get(), WICBitmapEncoderNoCache)) &&
 			       SUCCEEDED(Encoder->CreateNewFrame(&Frame, nullptr)) && SUCCEEDED(Frame->Initialize(nullptr)) &&
-			       SUCCEEDED(Frame->SetSize(1, 1)) && SUCCEEDED(Frame->SetPixelFormat(&Format)) &&
+			       SUCCEEDED(Frame->SetSize(Width, Height)) && SUCCEEDED(Frame->SetPixelFormat(&Format)) &&
 			       IsEqualGUID(Format, GUID_WICPixelFormat32bppBGRA) &&
-			       SUCCEEDED(Frame->WritePixels(1, sizeof(Pixel), sizeof(Pixel), Pixel)) &&
+			       SUCCEEDED(Frame->WritePixels(Height, RowPitch, RowPitch * Height, BgraPixels)) &&
 			       SUCCEEDED(Frame->Commit()) && SUCCEEDED(Encoder->Commit());
 		}();
 		if (SUCCEEDED(ComResult))
 			CoUninitialize();
+		return bSaved;
+	}
+
+	// 인코딩이 완료된 뒤에만 최종 이름으로 옮긴다.
+	bool SaveSplatMapPng(const fs::path& Destination, UINT Width, UINT Height, BYTE* BgraPixels, bool bReplace)
+	{
+		wchar_t TempPath[MAX_PATH] = {};
+		if (!GetTempFileNameW(Destination.parent_path().c_str(), L"smp", 0, TempPath))
+			return false;
+
+		const bool bSaved = WriteSplatMapPng(TempPath, Width, Height, BgraPixels) &&
+		                    MoveFileExW(TempPath, Destination.c_str(), bReplace ? MOVEFILE_REPLACE_EXISTING : 0);
+		if (!bSaved)
+			DeleteFileW(TempPath);
 		return bSaved;
 	}
 
@@ -120,15 +135,44 @@ UTexture2D* FEditorFileUtils::CreateDefaultSplatMap()
 		return LoadSavedSplatMap({}, false);
 
 	const fs::path Destination = FPaths::ProjectContentDir() / RelativePath;
-	wchar_t TempPath[MAX_PATH] = {};
-	if (!GetTempFileNameW(Destination.parent_path().c_str(), L"smp", 0, TempPath))
-		return LoadSavedSplatMap({}, false);
-
-	// PNG 저장이 끝난 뒤에만 최종 이름으로 옮겨 기존 에셋의 덮어쓰기를 막는다.
-	const bool bSaved = WriteDefaultSplatMapPng(TempPath) && MoveFileExW(TempPath, Destination.c_str(), 0);
-	if (!bSaved)
-		DeleteFileW(TempPath);
+	BYTE Pixel[] = {0, 0, 255, 0};
+	const bool bSaved = SaveSplatMapPng(Destination, 1, 1, Pixel, false);
 	return LoadSavedSplatMap(bSaved ? RelativePath : fs::path{}, bSaved);
+}
+
+// 사용자가 고른 곳에 현재 SplatMap의 RGBA 가중치를 PNG로 내보낸다.
+void FEditorFileUtils::ExportSplatMap(FImageData Image, int32 MapIndex)
+{
+	HWND Owner = GetActiveWindow();
+	if (!Image.IsValid() || Image.Format != DXGI_FORMAT_R8G8B8A8_UNORM ||
+	    static_cast<uint64>(Image.Width) * Image.Height * 4 != static_cast<uint64>(Image.Pixels.Num()))
+	{
+		MessageBoxW(Owner, L"Could not read the Splat Map pixels.", L"Export Splat Map", MB_OK | MB_ICONERROR);
+		return;
+	}
+
+	wchar_t FilePath[32768] = {};
+	const std::wstring SuggestedName = L"SplatMap_" + std::to_wstring(MapIndex + 1) + L".png";
+	wcscpy_s(FilePath, std::size(FilePath), SuggestedName.c_str());
+	OPENFILENAMEW Dialog = {};
+	Dialog.lStructSize = sizeof(Dialog);
+	Dialog.hwndOwner = Owner;
+	Dialog.lpstrFile = FilePath;
+	Dialog.nMaxFile = static_cast<DWORD>(std::size(FilePath));
+	Dialog.lpstrFilter = L"PNG Files (*.png)\0*.png\0";
+	Dialog.lpstrDefExt = L"png";
+	Dialog.lpstrTitle = L"Export Splat Map";
+	Dialog.Flags = OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
+	if (!GetSaveFileNameW(&Dialog))
+		return;
+
+	const fs::path Destination = FilePath;
+	// WIC의 BGRA 순서로 바꾸면서 네 번째 레이어의 알파 값을 보존한다.
+	for (int32 Offset = 0; Offset < Image.Pixels.Num(); Offset += 4)
+		std::swap(Image.Pixels[Offset], Image.Pixels[Offset + 2]);
+	if (_wcsicmp(Destination.extension().c_str(), L".png") != 0 ||
+	    !SaveSplatMapPng(Destination, Image.Width, Image.Height, Image.Pixels.GetData(), true))
+		MessageBoxW(Owner, L"Could not save the Splat Map PNG.", L"Export Splat Map", MB_OK | MB_ICONERROR);
 }
 
 void FEditorFileUtils::ImportFbx(EFbxImportMode Mode)
