@@ -54,6 +54,8 @@ private:
 	uint32 AppliedSetupRevision = 0;
 
 	UBoxComponent* Chassis = nullptr;
+	USceneComponent* VisualRoot = nullptr;
+	TArray<USceneComponent*> VisualParts;
 	UStaticMeshComponent* Mesh = nullptr;
 	UStaticMeshComponent* Roof = nullptr;
 	UWheeledVehicleMovementComponent* VehicleMovement = nullptr;

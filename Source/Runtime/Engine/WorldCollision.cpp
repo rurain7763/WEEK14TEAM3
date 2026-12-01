@@ -426,8 +426,24 @@ void UWorld::UpdatePhysicsOverlaps()
 		{
 			physx::PxShape* Shape = nullptr;
 			Actor->getShapes(&Shape, 1, ShapeIndex);
+
+			const auto GeometryType = Shape->getGeometryType();
+
+			// NOTE: QUERY_SHAPE가 꺼진 형상은 Overlap 이벤트를 발생시키지 않는다.
 			if (!Shape->getFlags().isSet(physx::PxShapeFlag::eSCENE_QUERY_SHAPE))
+			{
 				continue;
+			}
+
+			// NOTE: PhysX는 ConvexMesh, Sphere, Capsule, Box만 Overlap을 지원한다. 다른 형상은 무시한다.
+			if (GeometryType != physx::PxGeometryType::eSPHERE &&
+			    GeometryType != physx::PxGeometryType::eCAPSULE &&
+			    GeometryType != physx::PxGeometryType::eBOX &&
+			    GeometryType != physx::PxGeometryType::eCONVEXMESH)
+			{
+				continue;
+			}
+
 			physx::PxOverlapBuffer Buffer(Touches.data(), MaxQueryHits);
 			Phys->GetPhysXScene()->overlap(Shape->getGeometry().any(), physx::PxShapeExt::getGlobalPose(*Shape, *Actor), Buffer, FilterData, &Filter);
 			++Counters.OverlapQueries.Current;

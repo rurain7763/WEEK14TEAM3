@@ -4,9 +4,34 @@
 #include "Engine/Scene.h"
 #include "Render/GeometryGenerator.h"
 #include "Render/StaticMeshData.h"
+#include "Render/ImageLoader.h"
 #include "Core/Misc/Paths.h"
+#include "Physics/PhysScene.h"
+#include "Physics/PhysicsFilter.h"
+#include "Physics/PhysicsMath.h"
+#include "Engine/World.h"
+#include "Core/Misc/ScopeExit.h"
+#include <float.h>
 
 TMap<uint32, FLandscapeSharedBuffers> FLandscapeSceneProxy::SharedBuffersMap;
+
+void FLandscapeSharedBuffers::SetMaxLODLevel(uint32 ComponentSizeQuads)
+{
+	uint32 CurrentComponentSizeQuads = ComponentSizeQuads;
+
+	MaxLODLevel = -1;
+	while (CurrentComponentSizeQuads >= MinComponentSizeQuads)
+	{
+		MaxLODLevel++;
+		CurrentComponentSizeQuads >>= 1;
+	}
+}
+
+void FLandscapeSharedBuffers::CreateVertexBuffer(uint32 ComponentSizeQuads)
+{
+	MeshData = FGeometryGenerator::CreatePlane(LandscapeDefaultQuadSize, ComponentSizeQuads, ComponentSizeQuads, FVector4(1.0f, 1.0f, 1.0f, 1.0f));
+	VertexBuffer = RenderCommand::CreateStaticVertexBuffer(MeshData->Vertices.GetData(), sizeof(FVertex) * static_cast<uint32>(MeshData->Vertices.size()), sizeof(FVertex));
+}
 
 void FLandscapeSharedBuffers::CreateIndexBuffer(uint32 ComponentSizeQuads, int32 LODLevel)
 {
@@ -39,16 +64,7 @@ void FLandscapeSharedBuffers::CreateIndexBuffer(uint32 ComponentSizeQuads, int32
 
 void FLandscapeSharedBuffers::CreateIndexBuffers(uint32 ComponentSizeQuads)
 {
-	uint32 CurrentComponentSizeQuads = ComponentSizeQuads;
-
-	MaxLODLevel = 0;
-	while (CurrentComponentSizeQuads >= MinComponentSizeQuads)
-	{
-		MaxLODLevel++;
-		CurrentComponentSizeQuads >>= 1;
-	}
-
-	for (int32 i = 0; i < MaxLODLevel; i++)
+	for (int32 i = 0; i <= MaxLODLevel; i++)
 	{
 		CreateIndexBuffer(ComponentSizeQuads, i);
 	}
@@ -69,13 +85,19 @@ void FLandscapeSceneProxy::UpdateRenderState()
 
 int32 FLandscapeSceneProxy::CalcLODFromView(const FVector& ViewPosition)
 {
-	const float LODDistanceInterval = 200.f;
+	if (!SharedBuffers)
+	{
+		return -1;
+	}
+
+	const float LODDistanceInterval = 1000.f;
 
 	const FAABB& Bounds = GetBounds();
 
-	FVector ToView = ViewPosition - Bounds.Center;
-
+	FVector NearestPoint = Bounds.ToBox().GetClosestPointTo(ViewPosition);
+	FVector ToView = NearestPoint - ViewPosition;
 	int32 LODLevel = ToView.SizeSquared() / (LODDistanceInterval * LODDistanceInterval);
+
 	return FMath::Clamp(LODLevel, 0, SharedBuffers->MaxLODLevel);
 }
 
@@ -86,7 +108,7 @@ int32 FLandscapeSceneProxy::GetNeighborLODFromOffset(const FVector& ViewPosition
 	ALandscapeActor* LandscapeActor = Cast<ALandscapeActor>(Actual->GetOwner());
 	if (!LandscapeActor)
 	{
-		return 0;
+		return -1;
 	}
 
 	int32 SectionIndexX = Actual->GetSectionBaseX() / Actual->GetComponentSizeQuads();
@@ -95,7 +117,7 @@ int32 FLandscapeSceneProxy::GetNeighborLODFromOffset(const FVector& ViewPosition
 	ULandscapeComponent* Landscape = LandscapeActor->GetLandscape(SectionIndexX + OffsetH, SectionIndexY + OffsetV);
 	if (!Landscape)
 	{
-		return 0;
+		return -1;
 	}
 
 	FLandscapeSceneProxy* Proxy = static_cast<FLandscapeSceneProxy*>(Landscape->GetSceneProxy());
@@ -106,84 +128,45 @@ void FLandscapeSceneProxy::MakePlane()
 {
 	ULandscapeComponent* Actual = Cast<ULandscapeComponent>(Component);
 
-	ALandscapeActor* LandscapeActor = Cast<ALandscapeActor>(Actual->GetOwner());
-	if (!LandscapeActor)
+	ALandscapeActor* Landscape = Cast<ALandscapeActor>(Actual->GetOwner());
+	if (!Landscape || !Landscape->HasHeightMap())
 	{
 		return;
 	}
-
-	if (!LandscapeActor->HasHeightMap())
-	{
-		return;
-	}
-
-	float SizePerChunk = 100.f;
 
 	const int32 SampleBaseX = Actual->GetSectionBaseX();
 	const int32 SampleBaseY = Actual->GetSectionBaseY();
-	const int32 HorizontalSplits = Actual->GetComponentSizeQuads();
-	const int32 VerticalSplits = Actual->GetComponentSizeQuads();
-	const int32 HeightMapWidth = LandscapeActor->GetHeightMapWidth();
-	const int32 HeightMapHeight = LandscapeActor->GetHeightMapHeight();
-	const TArray<uint16>& HeightMap = LandscapeActor->GetHeightMap();
-	const float HeightMapScale = LandscapeActor->GetHeightMapScale();
+	const int32 ComponentSizeQuads = Actual->GetComponentSizeQuads();
+	const int32 HeightMapWidth = Landscape->GetHeightMapWidth();
+	const TArray<uint16>& HeightMap = Landscape->GetHeightMap();
+	const int32 VertexCount = ComponentSizeQuads + 1;
 
-	FVector2 SampleSize = FVector2(SizePerChunk / VerticalSplits, SizePerChunk / HorizontalSplits);
+	SharedBuffers = GetOrCreateSharedBuffers(ComponentSizeQuads);
 
-	auto PlaneData = FGeometryGenerator::CreatePlane(SizePerChunk, HorizontalSplits, VerticalSplits, FVector4(1.0f, 1.0f, 1.0f, 1.0f));
-
-	int32 VerticalPoints = VerticalSplits + 1;
-	int32 HorizontalPoints = HorizontalSplits + 1;
-	for (int32 i = 0; i < VerticalPoints; i++)
+	LocalBounds.Min = FVector(FLT_MAX);
+	LocalBounds.Max = FVector(-FLT_MAX);
+	for (int32 i = 0; i < VertexCount; i++)
 	{
-		for (int32 j = 0; j < HorizontalPoints; j++)
+		for (int32 j = 0; j < VertexCount; j++)
 		{
-			int32 VertexIndex = i * HorizontalPoints + j;
-			FVertex& Vertex = PlaneData->Vertices[VertexIndex];
+			int32 VertexIndex = i * VertexCount + j;
+			const FVertex& Vertex = SharedBuffers->MeshData->Vertices[VertexIndex];
 
 			const int32 SampleRow = SampleBaseY + i;
 			const int32 SampleColumn = SampleBaseX + j;
 			const int32 HeightMapIndex = SampleRow * HeightMapWidth + SampleColumn;
 
+			float Height = 0.f;
 			if (HeightMapIndex < HeightMap.Num())
 			{
-				const float TargetHeight = HeightMap[HeightMapIndex] * HeightMapScale;
-				Vertex.Position.Z = FMath::Max(TargetHeight, Vertex.Position.Z);
+				Height = Landscape->GetScaledHeight(HeightMapIndex);
 			}
+
+			FVector HeightedPosition = FVector(Vertex.Position.X, Vertex.Position.Y, Height);
+
+			LocalBounds.Expand(HeightedPosition);
 		}
 	}
-
-	// NOTE: 중앙차분 (이웃 점들로 부터 노말을 구한다)
-	for (int32 i = 0; i < VerticalPoints; i++)
-	{
-		for (int32 j = 0; j < HorizontalPoints; j++)
-		{
-			int32 VertexIndex = i * HorizontalPoints + j;
-			FVertex& Vertex = PlaneData->Vertices[VertexIndex];
-
-			const int32 SampleRow = SampleBaseY + i;
-			const int32 SampleColumn = SampleBaseX + j;
-
-			int32 LeftHeightIndex = SampleColumn - 1 < 0 ? SampleRow * HeightMapWidth : SampleRow * HeightMapWidth + SampleColumn - 1;
-			int32 RightHeightIndex = SampleColumn + 1 >= HeightMapWidth ? SampleRow * HeightMapWidth + SampleColumn : SampleRow * HeightMapWidth + SampleColumn + 1;
-			FVector LR = FVector(0.f, SampleSize.Y * (RightHeightIndex - LeftHeightIndex), HeightMap[RightHeightIndex] - HeightMap[LeftHeightIndex]);
-			LR.Z *= HeightMapScale;
-
-			int32 UpVertexIndex = SampleRow - 1 < 0 ? SampleColumn : (SampleRow - 1) * HeightMapWidth + SampleColumn;
-			int32 BotVertexIndx = SampleRow + 1 >= HeightMapHeight ? SampleRow * HeightMapWidth + SampleColumn : (SampleRow + 1) * HeightMapWidth + SampleColumn;
-			FVector UB = FVector(SampleSize.X * (UpVertexIndex - BotVertexIndx) / HeightMapWidth, 0.f, HeightMap[BotVertexIndx] - HeightMap[UpVertexIndex]);
-			UB.Z *= HeightMapScale;
-
-			Vertex.Normal = FVector::Cross(LR, UB).Normalized();
-		}
-	}
-
-	PlaneData->RecalculateAABB();
-
-	VertexBuffer = RenderCommand::CreateStaticVertexBuffer(PlaneData->Vertices.GetData(), sizeof(FVertex) * static_cast<uint32>(PlaneData->Vertices.size()), sizeof(FVertex));
-	SharedBuffers = GetOrCreateSharedBuffers(Actual->GetComponentSizeQuads());
-
-	LocalBounds = PlaneData->AABB;
 }
 
 FLandscapeSharedBuffers* FLandscapeSceneProxy::GetOrCreateSharedBuffers(uint32 ComponentSizeQuads)
@@ -194,6 +177,8 @@ FLandscapeSharedBuffers* FLandscapeSceneProxy::GetOrCreateSharedBuffers(uint32 C
 	}
 
 	FLandscapeSharedBuffers& SharedBuffers = SharedBuffersMap.FindOrAdd(ComponentSizeQuads);
+	SharedBuffers.SetMaxLODLevel(ComponentSizeQuads);
+	SharedBuffers.CreateVertexBuffer(ComponentSizeQuads);
 	SharedBuffers.CreateIndexBuffers(ComponentSizeQuads);
 
 	return &SharedBuffers;
@@ -201,21 +186,37 @@ FLandscapeSharedBuffers* FLandscapeSceneProxy::GetOrCreateSharedBuffers(uint32 C
 
 void FLandscapeSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View)
 {
-	FVertexBuffer* TargetVertexBuffer = VertexBuffer.get();
-
-	int32 LODLevel = CalcLODFromView(View.CameraPosition);
-	FIndexBuffer* TargetIndexBuffer = SharedBuffers->GetIndexBuffer(LODLevel);
-
-	#if 1
-	int32 LeftNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, -1, 0);
-	int32 RightNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 1, 0);
-	int32 UpNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 0, -1);
-	int32 BotNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 0, 1);
-
-	// NOTE: LOD 강제 테스트 코드
 	ULandscapeComponent* Actual = Cast<ULandscapeComponent>(Component);
-	int32 XIndex = Actual->GetSectionBaseX() / Actual->GetComponentSizeQuads();
-	int32 YIndex = Actual->GetSectionBaseY() / Actual->GetComponentSizeQuads();
+
+	ALandscapeActor* LandscapeActor = Cast<ALandscapeActor>(Actual->GetOwner());
+	if (!LandscapeActor)
+	{
+		return;
+	}
+
+	if (!SharedBuffers)
+	{
+		return;
+	}
+
+	int32 LOD = CalcLODFromView(View.CameraPosition);
+
+	FVertexBuffer* TargetVertexBuffer = SharedBuffers->VertexBuffer.get();
+	FIndexBuffer* TargetIndexBuffer = SharedBuffers->GetIndexBuffer(LOD);
+
+	int32 LeftNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, -1, 0);
+	LeftNeighborLOD = LeftNeighborLOD > 0 ? LeftNeighborLOD : LOD;
+
+	int32 RightNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 1, 0);
+	RightNeighborLOD = RightNeighborLOD > 0 ? RightNeighborLOD : LOD;
+
+	int32 UpNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 0, -1);
+	UpNeighborLOD = UpNeighborLOD > 0 ? UpNeighborLOD : LOD;
+
+	int32 BotNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 0, 1);
+	BotNeighborLOD = BotNeighborLOD > 0 ? BotNeighborLOD : LOD;
+
+	#if 0
 	const int32 LowLevel = 0;
 	const int32 HightLevel = 3;
 	if (YIndex % 2)
@@ -583,7 +584,22 @@ void FLandscapeSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, const FVi
 	}
 	#endif
 
-	VertexFactory.Init(TargetVertexBuffer, TargetIndexBuffer);
+	VertexFactory.LandscapeConstants.LOD = LOD;
+	VertexFactory.LandscapeConstants.LeftNeighborLOD = LeftNeighborLOD;
+	VertexFactory.LandscapeConstants.RightNeighborLOD = RightNeighborLOD;
+	VertexFactory.LandscapeConstants.UpNeighborLOD = UpNeighborLOD;
+	VertexFactory.LandscapeConstants.BotNeighborLOD = BotNeighborLOD;
+	VertexFactory.LandscapeConstants.QuadSize = LandscapeDefaultQuadSize;
+	VertexFactory.LandscapeConstants.ComponentSizeQuads = Actual->GetComponentSizeQuads();
+	VertexFactory.LandscapeConstants.HeightMapScale = LandscapeActor->GetHeightMapScale();
+	VertexFactory.LandscapeConstants.SectionBaseX = Actual->GetSectionBaseX();
+	VertexFactory.LandscapeConstants.SectionBaseY = Actual->GetSectionBaseY();
+	VertexFactory.LandscapeConstants.HeightMapWidth = LandscapeActor->GetHeightMapWidth();
+	VertexFactory.LandscapeConstants.HeightMapHeight = LandscapeActor->GetHeightMapHeight();
+
+	VertexFactory.VertexBuffer = TargetVertexBuffer;
+	VertexFactory.IndexBuffer = TargetIndexBuffer;
+	VertexFactory.HeightMapTexture = LandscapeActor->GetHeightMapTexture();
 	
 	FRenderPacket& Packet = Queue.AddDefaulted_GetRef();
 	Packet.Proxy = this;
@@ -637,10 +653,6 @@ void ULandscapeComponent::SetComponentSizeQuads(int32 InComponentSizeQuads)
 	}
 }
 
-ULandscapeComponent::ULandscapeComponent()
-{
-}
-
 ALandscapeActor::ALandscapeActor()
 {
 	USceneComponent* Root = CreateDefaultSubobject<USceneComponent>("RootComponent");
@@ -669,46 +681,147 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 		}
 	}
 
+	HeightMapTexture.reset();
+
+	RegisterAllLandscapes();
+}
+
+void ALandscapeActor::PostDuplicate(bool bDuplicateForPIE)
+{
 	RegisterAllLandscapes();
 }
 
 void ALandscapeActor::Import(const std::filesystem::path& InHeightMapPath)
 {
-	std::ifstream File(FPaths::EngineDir() / InHeightMapPath, std::ios::binary);
-	if (!File.is_open())
+	FImageData ImageData = ImageLoader::LoadHeightMap(InHeightMapPath.generic_string());
+	if (ImageData.Width == 0 || ImageData.Height == 0)
+	{
+		return;
+	}
+
+	// NOTE: 일단 단순 구현
+	if ((ImageData.Width - 1) % (int32)ComponentSizeQuads || (ImageData.Height - 1) % (int32)ComponentSizeQuads)
 	{
 		return;
 	}
 
 	// NOTE: Clear components
-	for (UActorComponent* Component : GetComponents())
+	TArray<UActorComponent*> CopiedComponents = GetComponents();
+	for (UActorComponent* Component : CopiedComponents)
 	{
-		if (ULandscapeComponent* Actual = Cast<ULandscapeComponent>(Component))
+		if (Component->IsA<ULandscapeComponent>() || Component->IsA<ULandscapeHeightfieldCollisionComponent>())
 		{
 			DestroyComponent(Component);
 		}
 	}
 
-	File.seekg(0, std::ios::end);
-	std::streamsize FileSize = File.tellg();
-	File.seekg(0, std::ios::beg);
+	ColumnComponentCount = (ImageData.Width - 1) / ComponentSizeQuads;
+	RowComponentCount = (ImageData.Height - 1) / ComponentSizeQuads;
 
-	int32 Size = FileSize / sizeof(int16);
+	HeightMap.SetNum(ImageData.Width * ImageData.Height);
+	std::memcpy(HeightMap.GetData(), ImageData.Pixels.GetData(), ImageData.GetRowPitch() * ImageData.Height);
 
-	HeightMap.SetNum(Size);
-	File.read(reinterpret_cast<char*>(HeightMap.GetData()), sizeof(int16) * Size);
-
-	HeightMapWidth = 257;
-	HeightMapHeight = 257;
+	HeightMapWidth = ImageData.Width;
+	HeightMapHeight = ImageData.Height;
+	HeightMapTexture.reset();
 
 	Build();
 	RegisterAllLandscapes();
 }
 
+bool ALandscapeActor::TryGetSurfaceAtLocation(const FVector& WorldLocation, FLandscapeSurface& OutSurface) const
+{
+	FVector ActorLocation = GetActorLocation();
+	FVector2 Size = GetLandscapeSize();
+
+	FVector2 Min = FVector2(ActorLocation.X - Size.X * 0.5f, ActorLocation.Y - Size.Y * 0.5f);
+	FVector2 Max = FVector2(ActorLocation.X + Size.X * 0.5f, ActorLocation.Y + Size.Y * 0.5f);
+	if (WorldLocation.X < Min.X || WorldLocation.X > Max.X || WorldLocation.Y < Min.Y || WorldLocation.Y > Max.Y)
+	{
+		return false;
+	}
+
+	const float QuadSizePerComponent = LandscapeDefaultQuadSize / ComponentSizeQuads;
+
+	int32 BaseSampleRow = (ComponentSizeQuads * RowComponentCount) / 2;
+	int32 BaseSampleColumn = -(ComponentSizeQuads * ColumnComponentCount) / 2;
+
+	FVector LocalLocation = FVector(WorldLocation.X - ActorLocation.X, WorldLocation.Y - ActorLocation.Y, 0.f) / QuadSizePerComponent;
+
+	FVector LTLocation = FVector(FMath::Clamp(FMath::CeilToInt(LocalLocation.X), -BaseSampleRow + 1, BaseSampleRow), FMath::Clamp(FMath::FloorToInt(LocalLocation.Y), BaseSampleColumn, -BaseSampleColumn - 1), 0.f);
+	FVector RTLocation = FVector(LTLocation.X, LTLocation.Y + 1, 0.f);
+	FVector LBLocation = FVector(LTLocation.X - 1, LTLocation.Y, 0.f);
+	FVector RBLocation = FVector(LTLocation.X - 1, LBLocation.Y + 1, 0.f);
+
+	FTriangle TriangleA = FTriangle(LTLocation, RTLocation, RBLocation);
+	FTriangle TriangleB = FTriangle(LTLocation, RBLocation, LBLocation);
+
+	FTriangle* SurfaceTriangle = nullptr;
+	if (TriangleA.IsInside(LocalLocation))
+	{
+		SurfaceTriangle = &TriangleA;
+	}
+	else if (TriangleB.IsInside(LocalLocation))
+	{
+		SurfaceTriangle = &TriangleB;
+	}
+	else
+	{
+		return false;
+	}
+
+	float U, V, W;
+	SurfaceTriangle->GetBarycentricCoordinates(LocalLocation, U, V, W);
+
+	int32 SampleHeightMapColumn0 = SurfaceTriangle->Vertex0.Y - BaseSampleColumn;
+	int32 SampleHeightMapRow0 = BaseSampleRow - SurfaceTriangle->Vertex0.X;
+	float Height0 = GetScaledHeight(SampleHeightMapRow0 * HeightMapWidth + SampleHeightMapColumn0);
+
+	int32 SampleHeightMapColumn1 = SurfaceTriangle->Vertex1.Y - BaseSampleColumn;
+	int32 SampleHeightMapRow1 = BaseSampleRow - SurfaceTriangle->Vertex1.X;
+	float Height1 = GetScaledHeight(SampleHeightMapRow1 * HeightMapWidth + SampleHeightMapColumn1);
+
+	int32 SampleHeightMapColumn2 = SurfaceTriangle->Vertex2.Y - BaseSampleColumn;
+	int32 SampleHeightMapRow2 = BaseSampleRow - SurfaceTriangle->Vertex2.X;
+	float Height2 = GetScaledHeight(SampleHeightMapRow2 * HeightMapWidth + SampleHeightMapColumn2);
+
+	float Height = W * Height0 + U * Height1 + V * Height2;
+
+	OutSurface.Location = FVector(WorldLocation.X, WorldLocation.Y, ActorLocation.Z + Height);
+
+	SurfaceTriangle->Vertex0 = FVector(SurfaceTriangle->Vertex0.X * QuadSizePerComponent, SurfaceTriangle->Vertex0.Y * QuadSizePerComponent, Height0);
+	SurfaceTriangle->Vertex1 = FVector(SurfaceTriangle->Vertex1.X * QuadSizePerComponent, SurfaceTriangle->Vertex1.Y * QuadSizePerComponent, Height1);
+	SurfaceTriangle->Vertex2 = FVector(SurfaceTriangle->Vertex2.X * QuadSizePerComponent, SurfaceTriangle->Vertex2.Y * QuadSizePerComponent, Height2);
+
+	OutSurface.Normal = SurfaceTriangle->GetNormal();
+
+	return true;
+}
+
+float ALandscapeActor::GetScaledHeightAtLocation(const FVector& WorldLocation) const
+{
+	if (!HasHeightMap())
+	{
+		return 0.0f;
+	}
+
+	FVector ActorLocation = GetActorLocation();
+	FVector2 Size = GetLandscapeSize();
+
+	float LocalX = WorldLocation.X - (ActorLocation.X - Size.X * 0.5f);
+	float LocalY = WorldLocation.Y - (ActorLocation.Y - Size.Y * 0.5f);
+	int32 SampleX = FMath::Clamp(static_cast<int32>(LocalX / LandscapeDefaultQuadSize), 0, HeightMapWidth - 1);
+	int32 SampleY = FMath::Clamp(static_cast<int32>(LocalY / LandscapeDefaultQuadSize), 0, HeightMapHeight - 1);
+	int32 SampleIndex = SampleY * HeightMapWidth + SampleX;
+
+	return GetHeight(SampleIndex) * HeightMapScale;
+}
+
 void ALandscapeActor::Build()
 {
-	FVector2 LTPivot = FVector2(HalfSizePerChunk * (RowComponentCount - 1), -HalfSizePerChunk * (ColumnComponentCount - 1));
+	FVector2 LTPivot = FVector2(LandscapeDefaultQuadSize * (RowComponentCount - 1) * 0.5f, -LandscapeDefaultQuadSize * (ColumnComponentCount - 1) * 0.5f);
 	int32 CurrentSectionBaseX = 0, CurrentSectionBaseY = 0;
+
 	for (int32 i = 0; i < RowComponentCount; i++)
 	{
 		for (int32 j = 0; j < ColumnComponentCount; j++)
@@ -717,10 +830,14 @@ void ALandscapeActor::Build()
 			Chunk->SetSectionBase(CurrentSectionBaseX, CurrentSectionBaseY);
 			Chunk->SetComponentSizeQuads(ComponentSizeQuads);
 
-			// NOTE: Calc pivot location
-			FVector2 Pivot = LTPivot + FVector2(-SizePerChunk * i, SizePerChunk * j);
+			ULandscapeHeightfieldCollisionComponent* Collision = CreateDefaultSubobject<ULandscapeHeightfieldCollisionComponent>(std::format("Collision_{}_{}", i, j));
+			Collision->SetSectionBase(CurrentSectionBaseX, CurrentSectionBaseY);
+			Collision->SetCollisionSizeQuads(ComponentSizeQuads);
+			Collision->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 
+			FVector2 Pivot = LTPivot + FVector2(-LandscapeDefaultQuadSize * i, LandscapeDefaultQuadSize * j);
 			Chunk->SetWorldLocation(FVector(Pivot.X, Pivot.Y, 0.f), false);
+			Collision->SetWorldLocation(FVector(Pivot.X, Pivot.Y, 0.f), false);
 
 			CurrentSectionBaseX += ComponentSizeQuads;
 		}
@@ -751,3 +868,196 @@ void ALandscapeActor::RegisterAllLandscapes()
 	}
 }
 
+void ALandscapeActor::EnsureHeightMapTexture()
+{
+	if (HeightMapTexture || !HasHeightMap())
+	{
+		return;
+	}
+
+	FTextureDesc TexDesc;
+	TexDesc.Width = HeightMapWidth;
+	TexDesc.Height = HeightMapHeight;
+	TexDesc.Format = ETextureFormat::R16_UInt;
+	TexDesc.Usage = ETextureUsage::Immutable;
+	TexDesc.BindFlags = ETextureBindFlags::ShaderResource;
+
+	HeightMapTexture = RenderCommand::CreateTexture2D(TexDesc, HeightMap.GetData());
+}
+
+void ULandscapeHeightfieldCollisionComponent::SetSectionBase(int32 X, int32 Y)
+{
+	if (SectionBaseX == X && SectionBaseY == Y)
+	{
+		return;
+	}
+
+	SectionBaseX = X;
+	SectionBaseY = Y;
+}
+
+bool ULandscapeHeightfieldCollisionComponent::ShouldCreatePhysicsState() const
+{
+	const UWorld* World = GetWorld();
+	if (GetCollisionEnabled() == ECollisionEnabled::NoCollision || !World || !World->IsPhysicsActive())
+	{
+		return false;
+	}
+
+	AActor* Owner = GetOwner();
+	if (!Owner || !Owner->IsA<ALandscapeActor>())
+	{
+		return false;
+	}
+
+	return true;
+}
+
+bool ULandscapeHeightfieldCollisionComponent::OnCreatePhysicsState()
+{
+	SetSimulatePhysics(false);
+	SetMobility(EComponentMobility::Static);
+	SetCollisionResponseToChannel(ECollisionChannel::ECC_Visibility, ECollisionResponse::ECR_Block);
+
+	ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
+
+	FPhysScene* Scene = GetWorld()->GetPhysicsScene();
+
+	const TArray<uint16>& HeightMap = Landscape->GetHeightMap();
+
+	int32 VertexCount = CollisionSizeQuads + 1;
+
+	FLandscapePhysicsSetup Setup;
+	Setup.FilterData = PhysicsFilter::MakeFilterData(GetBodyInstance());
+	Setup.Samples.SetNum(VertexCount * VertexCount);
+	for (int32 RowIndex = 0; RowIndex < VertexCount; RowIndex++)
+	{
+		for (int32 ColumnIndex = 0; ColumnIndex < VertexCount; ColumnIndex++)
+		{
+			int32 SampleIndex = RowIndex * VertexCount + ColumnIndex;
+			int32 HeightMapIndex = (SectionBaseY + RowIndex) * Landscape->GetHeightMapWidth() + (SectionBaseX + ColumnIndex);
+
+			auto& Sample = Setup.Samples[SampleIndex];
+			Sample.height = Landscape->GetHeight(HeightMapIndex);
+			Sample.materialIndex0 = 0;
+			Sample.materialIndex1 = 0;
+			Sample.setTessFlag(); // 삼각형 분할 플래그를 설정 (우리 엔진에서는 좌상단에서 우하단 대각선으로 그어서 Quad를 만듬)
+		}
+	}
+
+	Setup.RowCount = VertexCount;
+	Setup.ColumnCount = VertexCount;
+	Setup.HeightScale = Landscape->GetHeightMapScale();
+	Setup.RowSampleScale = LandscapeDefaultQuadSize / CollisionSizeQuads;
+	Setup.ColumnSampleScale = LandscapeDefaultQuadSize / CollisionSizeQuads;
+	Setup.GeometryPosition = GetWorldLocation();
+	
+	FLandscapePhysicsInstance PhysicsInstance;
+
+	bool bSuccess = PhysicsInstance.Init(Setup, *Scene) && BodyInstance.InitBodyFromExisting(PhysicsInstance.Actor, this, *Scene);
+	if (!bSuccess)
+	{
+		PhysicsInstance.Term();
+	}
+
+	return bSuccess;
+}
+
+void ULandscapeHeightfieldCollisionComponent::OnDestroyPhysicsState()
+{
+	BodyInstance.TermBody();
+}
+
+void ULandscapeHeightfieldCollisionComponent::SetCollisionSizeQuads(int32 InComponentSizeQuads)
+{
+	if (CollisionSizeQuads == InComponentSizeQuads)
+	{
+		return;
+	}
+
+	CollisionSizeQuads = InComponentSizeQuads;
+}
+
+bool FLandscapePhysicsInstance::Init(const FLandscapePhysicsSetup& Setup, FPhysScene& Scene)
+{
+	using namespace physx;
+
+	PxPhysics* CorePhysics = Scene.GetPhysics();
+	PxScene* CoreScene = Scene.GetPhysXScene();
+
+	PxCookingParams Parameters(CorePhysics->getTolerancesScale());
+	PxCooking* Cooking = PxCreateCooking(PX_PHYSICS_VERSION, CorePhysics->getFoundation(), Parameters);
+	if (!Cooking)
+	{
+		return false;
+	}
+	
+	ON_SCOPE_EXIT
+	{
+		Cooking->release();
+	};
+
+	PxHeightFieldDesc Desc;
+	Desc.nbRows = Setup.RowCount;
+	Desc.nbColumns = Setup.ColumnCount;
+	Desc.samples.data = Setup.Samples.GetData();
+	Desc.samples.stride = sizeof(physx::PxHeightFieldSample);
+
+	PxHeightField* Field = Cooking->createHeightField(Desc, CorePhysics->getPhysicsInsertionCallback());
+	if (!Field)
+	{
+		return false;
+	}
+
+	ON_SCOPE_EXIT
+	{
+		Field->release();
+	};
+
+	PxMaterial* DefaultMaterial = Scene.AcquireMaterial(nullptr);
+
+	const PxHeightFieldGeometry Geometry(Field, PxMeshGeometryFlags(), Setup.HeightScale, Setup.RowSampleScale, Setup.ColumnSampleScale);
+
+	const PxQuat Rotation = PxQuat(PxPi, PxVec3(0.f, 0.f, 1.f)) * PxQuat(PxHalfPi, PxVec3(1.f, 0.f, 0.f));
+	Actor = CorePhysics->createRigidStatic(PxTransform(PhysicsMath::ToPx(Setup.GeometryPosition + FVector(LandscapeDefaultQuadSize * 0.5f, -LandscapeDefaultQuadSize * 0.5f, 0.f)), Rotation));
+	if (!Actor)
+	{
+		return false;
+	}
+
+	PxShape* Shape = CorePhysics->createShape(Geometry, *DefaultMaterial);
+	if (!Shape)
+	{
+		return false;
+	}
+
+	ON_SCOPE_EXIT
+	{
+		Shape->release();
+	};
+
+	Shape->setSimulationFilterData(Setup.FilterData);
+
+	if (!Actor->attachShape(*Shape))
+	{
+		return false;
+	}
+
+	return true;
+}
+
+void FLandscapePhysicsInstance::Term()
+{
+	if (!Actor)
+	{
+		return;
+	}
+
+	if (Actor->getScene())
+	{
+		Actor->getScene()->removeActor(*Actor);
+	}
+
+	Actor->release();
+	Actor = nullptr;
+}

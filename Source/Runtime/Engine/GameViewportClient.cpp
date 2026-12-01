@@ -86,7 +86,7 @@ bool FGameViewportClient::ScreenToWorldRay(
 
 	const FRect& Rect = GetRect();
 
-	if (!CameraComponent ||
+	if (!PickingView ||
 	    Rect.Width <= 0.0f || Rect.Height <= 0.0f ||
 	    Width == 0 || Height == 0)
 	{
@@ -99,13 +99,17 @@ bool FGameViewportClient::ScreenToWorldRay(
 		return false;
 	}
 
-	const float RenderX = X * Width / Rect.Width;
-	const float RenderY = Y * Height / Rect.Height;
+	const float NdcX = 2.0f * X / Rect.Width - 1.0f;
+	const float NdcY = 1.0f - 2.0f * Y / Rect.Height;
+	const FVector4 Near = FVector4(NdcX, NdcY, 0.0f, 1.0f) * PickingView->InverseViewProjection;
+	const FVector4 Far = FVector4(NdcX, NdcY, 1.0f, 1.0f) * PickingView->InverseViewProjection;
+	if (Near.W == 0.0f || Far.W == 0.0f)
+		return false;
 
-	*OutRay = CameraComponent->DeProjection(
-	    FVector2(RenderX, RenderY),
-	    static_cast<float>(Width),
-	    static_cast<float>(Height));
+	const FVector NearPosition(Near.X / Near.W, Near.Y / Near.W, Near.Z / Near.W);
+	const FVector FarPosition(Far.X / Far.W, Far.Y / Far.W, Far.Z / Far.W);
+	const FVector Origin = PickingView->bPerspective ? PickingView->CameraLocation : NearPosition;
+	*OutRay = FRay(Origin, (FarPosition - Origin).Normalized());
 
 	return true;
 }
@@ -133,6 +137,7 @@ void FGameViewportClient::SetWorld(UWorld* InWorld)
 	LostFocus();
 	RenderData.ResetScene();
 	CameraComponent = nullptr;
+	PickingView.reset();
 	World = InWorld;
 }
 
@@ -250,6 +255,7 @@ bool FGameViewportClient::Draw(FRenderer* Renderer, FUIRenderer* UIRenderer)
 	// 카메라를 뷰·투영 행렬로 바꾼다.
 	const FRect ViewRect{0.0f, 0.0f, static_cast<float>(Width), static_cast<float>(Height)};
 	const FSceneView SceneView = CalcSceneView(ViewRect);
+	PickingView = FPickingView{SceneView.ViewProjectionMatrix.Inverse(), SceneView.ViewLocation, SceneView.bIsPerspective};
 
 	// 보이는 물체와 라이트를 모은 뒤 패스를 순서대로 실행해 ViewTargets에 그린다.
 	FSceneRenderer SceneRenderer(World, SceneView, RenderData);
@@ -281,6 +287,7 @@ void FGameViewportClient::Resize(uint32 InWidth, uint32 InHeight)
 
 	Width = InWidth;
 	Height = InHeight;
+	PickingView.reset();
 
 	if (Width == 0 || Height == 0)
 	{
@@ -302,6 +309,7 @@ void FGameViewportClient::Reset()
 	GameInstance = nullptr;
 	Engine = nullptr;
 	CameraComponent = nullptr;
+	PickingView.reset();
 
 	ViewTargets.Reset();
 	Width = 0;

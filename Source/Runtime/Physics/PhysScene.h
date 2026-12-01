@@ -11,6 +11,7 @@ class UPrimitiveComponent;
 struct FBodyInstance;
 struct FConstraintInstance;
 class UPhysicalMaterial;
+struct FTransform;
 namespace physx
 {
 	class PxScene;
@@ -48,6 +49,7 @@ public:
 	// 월드 시간 배율이 적용된 초 단위 시간. 실행한 서브스텝 수를 반환한다.
 	int Tick(float DeltaTime);
 	void ResetTime();
+	bool GetInterpolatedBodyPose(const FBodyInstance& Body, FTransform& OutPose) const;
 
 	static constexpr double FixedTimeStep = 1.0 / 60.0;
 	// 엔진의 최대 프레임 시간(0.1s) x 최대 시간 배율(20)을 수용한다.
@@ -92,6 +94,7 @@ private:
 	uint64 SimulationCount = 0;
 	void RegisterBody(FBodyInstance& Body);
 	void UnregisterBody(FBodyInstance& Body);
+	void InvalidateBodyPose(const FBodyInstance& Body);
 	void DispatchSimulationEvents();
 	void ClearPendingEvents();
 	std::vector<FPendingHit> PendingHits;

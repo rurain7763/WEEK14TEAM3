@@ -50,6 +50,7 @@ namespace
 	        {"MeshParticle", "VF_MESH_PARTICLE", GMeshParticleElements},
 	        {"SpriteParticle", "VF_SPRITE_PARTICLE", {}},
 	        {"Trail", "VF_TRAIL", {}},
+	        {"Landscape", "VF_LANDSCAPE", GLocalElements}
 	};
 	static_assert(std::size(GTypeInfos) == static_cast<size_t>(EVertexFactoryType::Count));
 }
@@ -77,4 +78,36 @@ void FInstancedVertexFactory::Bind() const
 {
 	FVertexFactory::Bind();
 	RenderCommand::BindInstanceBuffer(InstanceBuffer);
+}
+
+FLandscapeVertexFactory::FLandscapeVertexFactory()
+{
+	if (ConstantBufferRefCount == 0)
+	{
+		ConstantBuffer = RenderCommand::CreateConstantBuffer(sizeof(FLandscapeConstants));
+	}
+	ConstantBufferRefCount++;
+}
+
+FLandscapeVertexFactory::~FLandscapeVertexFactory()
+{
+	ConstantBufferRefCount--;
+	if (ConstantBufferRefCount == 0)
+	{
+		ConstantBuffer = nullptr;
+	}
+}
+
+void FLandscapeVertexFactory::Bind() const
+{
+	FVertexFactory::Bind();
+
+	RenderCommand::UpdateBufferData(ConstantBuffer.get(), &LandscapeConstants, sizeof(FLandscapeConstants));
+
+	RenderCommand::BindConstantBuffer(LandscapeConstantBufferSlot, ConstantBuffer.get(), EShaderBindFlagBits::Vertex);
+
+	if (HeightMapTexture)
+	{
+		RenderCommand::BindShaderResource(HeightMapTextureSlot, HeightMapTexture, EShaderBindFlagBits::Vertex);
+	}
 }

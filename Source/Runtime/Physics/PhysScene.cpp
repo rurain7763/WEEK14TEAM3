@@ -10,6 +10,7 @@
 #include "Physics/PhysXVehicleManager.h"
 #include "Physics/PhysicalMaterial.h"
 #include "Components/PrimitiveComponent.h"
+#include "Math/Transform.h"
 
 #include <PxPhysicsAPI.h>
 #include <algorithm>
@@ -134,6 +135,13 @@ public:
 
 struct FPhysScene::FImpl
 {
+	struct FBodyPoseHistory
+	{
+		physx::PxTransform Previous;
+		physx::PxTransform Current;
+	};
+	std::unordered_map<const FBodyInstance*, FBodyPoseHistory> BodyPoses;
+
 	physx::PxPhysics* Physics = nullptr; // 비소유. 씬보다 SDK가 오래 살아 있어야 한다.
 	physx::PxDefaultCpuDispatcher* Dispatcher = nullptr;
 	physx::PxScene* Scene = nullptr;
@@ -327,6 +335,22 @@ physx::PxPhysics* FPhysScene::GetPhysics() const
 	return IsInitialized() ? Impl->Physics : nullptr;
 }
 
+bool FPhysScene::GetInterpolatedBodyPose(const FBodyInstance& Body, FTransform& OutPose) const
+{
+	if (!Impl || !Body.IsInstanceSimulatingPhysics())
+		return false;
+	const auto It = Impl->BodyPoses.find(&Body);
+	if (It == Impl->BodyPoses.end())
+		return false;
+
+	const auto& [Previous, Current] = It->second;
+	const float Alpha = static_cast<float>(std::clamp(Accumulator / FixedTimeStep, 0.0, 1.0));
+	const FVector Position = PhysicsMath::FromPx(Previous.p + (Current.p - Previous.p) * Alpha);
+	const FQuat Rotation = FMath::Slerp(PhysicsMath::FromPx(Previous.q), PhysicsMath::FromPx(Current.q), Alpha);
+	OutPose = FTransform(Rotation, Position);
+	return true;
+}
+
 int FPhysScene::Tick(float DeltaTime)
 {
 	if (!IsInitialized() || !std::isfinite(DeltaTime) || DeltaTime <= 0.0f)
@@ -345,14 +369,27 @@ int FPhysScene::Tick(float DeltaTime)
 				++PhysicsStats::GCounters.SimulatingBodies.Current;
 		}
 	}
+
 	for (int Step = 0; Step < Steps; ++Step)
 	{
 		for (FBodyInstance* Body : Bodies)
+		{
+			const UPrimitiveComponent* Component = Body->GetOwnerComponent();
+			if (Component && Component->ShouldInterpolatePhysicsPose() && Body->IsInstanceSimulatingPhysics())
+			{
+				const physx::PxTransform Pose = Body->GetActor()->getGlobalPose();
+				Impl->BodyPoses.insert_or_assign(Body, FImpl::FBodyPoseHistory{Pose, Pose});
+			}
 			Body->ApplyPendingForces();
+		}
+
 		// 차량은 서브스텝마다 갱신한다 (UE4와 같다). 서스펜션 레이캐스트는 시뮬레이션 중이 아닐 때만 쏠 수 있어서
 		// simulate 직전에 부른다.
 		if (VehicleManager)
+		{
 			VehicleManager->Update(static_cast<float>(FixedTimeStep));
+		}
+
 		// onContact는 fetchResults 안에서 불리므로 Contact Callback 시간은 이 값에 포함된다.
 		SCOPE_CYCLE_COUNTER(PhysicsStats::STAT_PhysSimulateFetch);
 		Impl->Scene->simulate(static_cast<float>(FixedTimeStep));
@@ -364,6 +401,10 @@ int FPhysScene::Tick(float DeltaTime)
 			ClearPendingEvents();
 			ResetTime();
 			return Step;
+		}
+		for (auto& [Body, Poses] : Impl->BodyPoses)
+		{
+			Poses.Current = Body->GetActor()->getGlobalPose();
 		}
 	}
 	Accumulator = std::max(0.0, Accumulator - Steps * FixedTimeStep);
@@ -483,6 +524,8 @@ void FPhysScene::ClearPendingEvents()
 void FPhysScene::ResetTime()
 {
 	Accumulator = 0.0;
+	if (Impl)
+		Impl->BodyPoses.clear();
 }
 
 void FPhysScene::RegisterBody(FBodyInstance& Body)
@@ -493,6 +536,7 @@ void FPhysScene::RegisterBody(FBodyInstance& Body)
 void FPhysScene::UnregisterBody(FBodyInstance& Body)
 {
 	Bodies.erase(&Body);
+	InvalidateBodyPose(Body);
 	// 전달 전(또는 전달 중) 해제된 바디의 이벤트가 끊어진 포인터를 쓰지 않게 한다.
 	for (FPendingHit& Pending : PendingHits)
 		if (Pending.Body == &Body || Pending.OtherBody == &Body)
@@ -500,4 +544,10 @@ void FPhysScene::UnregisterBody(FBodyInstance& Body)
 	for (FPendingSleep& Pending : PendingSleeps)
 		if (Pending.Body == &Body)
 			Pending.Body = nullptr;
+}
+
+void FPhysScene::InvalidateBodyPose(const FBodyInstance& Body)
+{
+	if (Impl)
+		Impl->BodyPoses.erase(&Body);
 }

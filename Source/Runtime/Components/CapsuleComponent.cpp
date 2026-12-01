@@ -16,6 +16,11 @@ float UCapsuleComponent::GetScaledCapsuleRadius() const
 	return CapsuleRadius * std::max(S.X, S.Y); // 반지름은 축에 수직인 X·Y 중 큰 쪽
 }
 
+FCollisionShape UCapsuleComponent::GetCollisionShape() const
+{
+	return FCollisionShape::MakeCapsule(GetScaledCapsuleRadius(), GetScaledCapsuleHalfHeight());
+}
+
 FBox UCapsuleComponent::CalcLocalBounds() const
 {
 	const FVector E(CapsuleRadius, CapsuleRadius, CapsuleHalfHeight);

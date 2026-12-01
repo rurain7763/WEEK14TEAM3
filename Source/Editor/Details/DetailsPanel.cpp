@@ -335,6 +335,22 @@ namespace
 		return true;
 	}
 
+	fs::path PickLandscapeTestPng()
+	{
+		wchar_t Buffer[MAX_PATH] = {};
+		const std::wstring InitialDir = (FPaths::EngineDir() / "TestData").wstring();
+		OPENFILENAMEW Dialog = {};
+		Dialog.lStructSize = sizeof(Dialog);
+		Dialog.hwndOwner = GetActiveWindow();
+		Dialog.lpstrFile = Buffer;
+		Dialog.nMaxFile = static_cast<DWORD>(std::size(Buffer));
+		Dialog.lpstrFilter = L"16-bit PNG (*.png)\0*.png\0";
+		Dialog.lpstrInitialDir = InitialDir.c_str();
+		Dialog.lpstrTitle = L"Select a Landscape Heightmap PNG";
+		Dialog.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+		return GetOpenFileNameW(&Dialog) ? fs::path(Buffer) : fs::path();
+	}
+
 	// 대화상자로 스크립트를 고르고 씬에 저장할 프로젝트 상대 경로를 돌려준다. 취소하거나 실패하면 빈 문자열.
 	// bCreate에서 이미 있는 파일을 고르면 덮어쓰지 않고 그 파일을 연결한다.
 	FString PickScriptPath(bool bCreate, AActor* Actor)
@@ -2175,12 +2191,9 @@ namespace
 						ImGui::TableSetColumnIndex(0);
 						DrawPropertyGridLabel("Heightmap");
 						ImGui::TableSetColumnIndex(1);
-						const bool bHasHeightMap = !Landscape->GetHeightMap().IsEmpty();
-						ImGui::BeginDisabled(bHasHeightMap);
-						*bImportTestHeightMap = ImGui::Button("Import Test RAW");
-						ImGui::EndDisabled();
-						if (bHasHeightMap && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-							ImGui::SetTooltip("Test import is available before height data is loaded.");
+						*bImportTestHeightMap = ImGui::Button("Browse...");
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("Replace the landscape heightmap with a 16-bit PNG.");
 					}
 					EndPropertyGridTable();
 				}
@@ -4239,33 +4252,25 @@ void FDetailsPanel::OnRender()
 
 		if (LandscapeTestActor && bImportTestHeightMap)
 		{
-			const std::filesystem::path Fixture = "TestData/Terrain257x257_Centi_LE16.raw";
-			std::error_code FileError;
-			const auto FileSize = std::filesystem::file_size(FPaths::EngineDir() / Fixture, FileError);
-			if (!FileError && FileSize == 257 * 257 * sizeof(uint16))
+			const fs::path Fixture = PickLandscapeTestPng();
+			if (!Fixture.empty() && _wcsicmp(Fixture.extension().c_str(), L".png") == 0)
 			{
-				// Clear serialized test chunks before the fixture import creates replacements.
 				SelectComponent(nullptr);
 				if (FOutline* Outline = GEditor ? GEditor->GetOutline() : nullptr)
 					Outline->SetTarget(nullptr);
-				const auto PreviousComponents = LandscapeTestActor->GetComponents();
-				for (UActorComponent* Component : PreviousComponents)
-				{
-					if (Cast<ULandscapeComponent>(Component))
-						LandscapeTestActor->DestroyComponent(Component);
-				}
 				LandscapeTestActor->Import(Fixture);
+				USceneComponent* Root = LandscapeTestActor->GetRootComponent();
 				for (UActorComponent* Component : LandscapeTestActor->GetComponents())
 				{
-					if (auto* Chunk = Cast<ULandscapeComponent>(Component))
-						Chunk->SetupAttachment(LandscapeTestActor->GetRootComponent(), EAttachmentRule::KeepWorld);
+					if (Cast<ULandscapeComponent>(Component) || Cast<ULandscapeHeightfieldCollisionComponent>(Component))
+					{
+						auto* Chunk = Cast<USceneComponent>(Component);
+						if (!Chunk->GetAttachParent())
+							Chunk->SetupAttachment(Root, EAttachmentRule::KeepWorld);
+					}
 				}
 				LandscapeTestActor->RegisterAllComponents();
-				SelectComponent(LandscapeTestActor->GetRootComponent());
-			}
-			else
-			{
-				KRS_LOG(Warning, "Cannot import landscape test RAW: missing file or unexpected size");
+				SelectComponent(Root);
 			}
 		}
 	}
