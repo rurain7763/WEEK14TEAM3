@@ -115,7 +115,7 @@ private:
 	bool PreparePaintedWeightmaps();
 	bool InitPaintedWeightmap(int32 MapIndex, int32 Width, int32 Height, TArray<uint8> Pixels);
 	void Build();
-	void LoadDefaultSplatTexturesIfAvailable();
+	void LoadDefaultLayerTexturesIfAvailable();
 	void UpdateLandscapeMaterialTextures(UMaterial& Material) const;
 
 private:

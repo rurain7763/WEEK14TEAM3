@@ -274,7 +274,7 @@ void ALandscapeActor::ApplyHeightMap(TArray<uint16>&& Samples, int32 Width, int3
 	HeightMapWidth = Width;
 	HeightMapHeight = Height;
 
-	LoadDefaultSplatTexturesIfAvailable();
+	LoadDefaultLayerTexturesIfAvailable();
 	SyncLandscapeMaterial();
 	Build();
 }
@@ -679,8 +679,8 @@ void ALandscapeActor::SyncLandscapeMaterial()
 	}
 }
 
-// Content/Landscape 폴더에 검증용 Splat·레이어 PNG가 있으면 미지정 슬롯에 자동 로드한다.
-void ALandscapeActor::LoadDefaultSplatTexturesIfAvailable()
+// Content/Landscape 폴더에서 미지정 레이어의 기본 알베도와 노멀 텍스처를 불러온다.
+void ALandscapeActor::LoadDefaultLayerTexturesIfAvailable()
 {
 	auto TryLoadIfPresent = [](const char* RelativePath) -> UTexture2D*
 	{
@@ -691,11 +691,6 @@ void ALandscapeActor::LoadDefaultSplatTexturesIfAvailable()
 		}
 		return UAssetManager::Get().LoadTexture(RelativePath);
 	};
-
-	if (!SplatMaps[0])
-	{
-		SplatMaps[0] = TryLoadIfPresent("Landscape/SplatMap.png");
-	}
 
 	struct FDefaultLayerPaths
 	{
