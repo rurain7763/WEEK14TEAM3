@@ -1,5 +1,6 @@
 #pragma once
 
+#include "NavigationSystem/NavigationSystemBase.h"
 #include "Engine/Engine.h"
 #include "Core/Window.h"
 #include "Core/Types.h"
@@ -277,8 +278,13 @@ private:
 		float StartLightRadius = 0.0f;
 	};
 
+	// 기즈모로 끈 액터들에 PostEditMove(bFinished)를 알린다
+	void NotifyGizmoDragActorsMoved(const TArray<FGizmoDragEntry>& Entries, bool bFinished);
+
 	FEditorUndoHistory UndoHistory;
 	bool bTrackingGizmoDrag = false;
+	// 기즈모로 끄는 동안 내비 갱신을 잠근다 (UE: ENavigationLockReason::ContinuousEditorMove)
+	TUniquePtr<FNavigationLockContext> GizmoDragNavLock;
 	EGizmoMode GizmoDragMode = EGizmoMode::Location;
 	FVector GizmoDragPrimaryStartWorldLoc = FVector(0, 0, 0);
 	FQuat GizmoDragPrimaryStartWorldQuat = FQuat::Identity();

@@ -4,6 +4,7 @@
 
 class ARecastNavMesh;
 class dtNavMesh;
+struct FRecastDebugGeometry;
 
 // UE: NavigationSystem/Private/NavMesh/PImplRecastNavMesh.h
 // ARecastNavMesh의 속 구현. Detour 객체(dtNavMesh)를 소유한다.
@@ -30,6 +31,9 @@ public:
 	int32 GetNavMeshPolyCount() const;
 
 	void ReleaseDetourNavMesh();
+
+	// 타일마다 디테일 삼각형과 다각형 변을 Unreal 좌표로 모은다. DrawOffset만큼 위로 띄운다.
+	void GetDebugGeometry(FRecastDebugGeometry& OutGeometry, float DrawOffset) const;
 
 	ARecastNavMesh* NavMeshOwner = nullptr;
 

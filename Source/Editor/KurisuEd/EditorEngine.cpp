@@ -842,6 +842,20 @@ void UEditorEngine::Tick(const float DeltaTime)
 	if (!ImGui::GetIO().WantTextInput && FInputSystem::IsKeyPressed(EKeyCode::Delete))
 		DeleteActors(OutlinerPanel->GetSelectedActors());
 
+	// 디테일 패널 값을 끄는 동안(DragFloat는 매 프레임 값이 바뀐다) 에디터 월드의 내비 갱신을 미룬다.
+	// 그 사이 쌓인 재빌드 요청 · dirty 영역은 마우스를 놓은 뒤 다음 내비 Tick에 한 번에 처리된다.
+	// 잠금 플래그는 비트라 매 프레임 세우거나 지워도 된다. RAII 잠금을 들고 있으면 씬을 바꿀 때 지운 월드를 가리키게 된다.
+	if (EditorWorld)
+	{
+		if (UNavigationSystemBase* NavSys = EditorWorld->GetNavigationSystem())
+		{
+			if (ImGui::IsAnyItemActive() && !IsPlaying())
+				NavSys->AddNavigationUpdateLock(ENavigationLockReason::Unknown);
+			else
+				NavSys->RemoveNavigationUpdateLock(ENavigationLockReason::Unknown);
+		}
+	}
+
 	// 뷰포트 레이아웃과 에디터 카메라를 갱신한다. 패널의 요청(레이아웃 변경, 분할선 드래그)을 적용하고,
 	// 어느 View 위에 마우스가 있는지 찾아 활성 View를 정한 뒤 View마다 카메라 입력을 처리한다.
 	{
@@ -1232,6 +1246,7 @@ void UEditorEngine::Tick(const float DeltaTime)
 					ShowFlags.bShowCameraOverlay = S.bShowCameraOverlay;
 					ShowFlags.bShowSkeletalMesh = S.bShowSkeletalMesh;
 					ShowFlags.bShowParticles = S.bShowParticles;
+					ShowFlags.bShowNavigation = S.bShowNavigation;
 				}
 			}
 		}
@@ -1549,6 +1564,7 @@ void UEditorEngine::UpdateGizmoAndPicking()
 	if (!bTrackingGizmoDrag && !bWasUsingGizmo && bIsUsingNow && !CandidateEntries.IsEmpty() && !IsPlaying())
 	{
 		bTrackingGizmoDrag = true;
+		GizmoDragNavLock = MakeUnique<FNavigationLockContext>(EditorWorld, ENavigationLockReason::ContinuousEditorMove);
 		GizmoDragMode = Gizmo->GetMode();
 		GizmoDragPrimaryStartWorldLoc = PreDragPrimaryWorldLoc;
 		GizmoDragPrimaryStartWorldQuat = PreDragPrimaryWorldQuat;
@@ -1559,6 +1575,8 @@ void UEditorEngine::UpdateGizmoAndPicking()
 	if (bTrackingGizmoDrag && bIsUsingNow)
 	{
 		ApplyMultiActorGizmoDelta();
+		// UE: 끄는 도중에는 매 프레임 PostEditMove(false)
+		NotifyGizmoDragActorsMoved(GizmoDragEntries, false);
 	}
 	else if (bTrackingGizmoDrag && !bIsUsingNow)
 	{
@@ -1629,6 +1647,24 @@ void UEditorEngine::ApplyMultiActorGizmoDelta()
 	}
 }
 
+void UEditorEngine::NotifyGizmoDragActorsMoved(const TArray<FGizmoDragEntry>& Entries, const bool bFinished)
+{
+	if (!EditorWorld)
+	{
+		return;
+	}
+
+	for (const FGizmoDragEntry& Entry : Entries)
+	{
+		USceneComponent* Target = Cast<USceneComponent>(
+		    EditorUndoUtils::FindComponentByNames(EditorWorld, Entry.ActorName, Entry.CompName));
+		if (Target && Target->GetOwner())
+		{
+			Target->GetOwner()->PostEditMove(bFinished);
+		}
+	}
+}
+
 void UEditorEngine::FinishGizmoDragUndo()
 {
 	if (!bTrackingGizmoDrag)
@@ -1638,6 +1674,12 @@ void UEditorEngine::FinishGizmoDragUndo()
 	bTrackingGizmoDrag = false;
 	TArray<FGizmoDragEntry> Entries = std::move(GizmoDragEntries);
 	GizmoDragEntries.Reset();
+
+	// UE: 마우스를 떼면 끈 액터마다 PostEditMove(true)를 한 번 부른다
+	NotifyGizmoDragActorsMoved(Entries, true);
+
+	// 잠금을 푼다. 미뤄 둔 옥트리 갱신과 타일 재빌드는 다음 내비 Tick에 한 번 일어난다.
+	GizmoDragNavLock.reset();
 
 	if (IsPlaying() || !UndoHistory.CanRecord() || !EditorWorld)
 	{

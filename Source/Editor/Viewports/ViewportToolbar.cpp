@@ -20,6 +20,7 @@
 #include "GameFramework/WheeledVehicle.h"
 #include "Core/StatOverlay.h"
 #include "Core/Stats/LightweightStats.h"
+#include "NavigationSystem/NavMesh/NavMeshBoundsVolume.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -509,7 +510,11 @@ void FViewportsPanel::DrawSpawnMenu(FEditorViewportClient& Client)
 			if (Actor)
 			{
 				if (USceneComponent* Root = Actor->GetRootComponent())
+				{
 					Root->SetRelativeLocation(Client.GetViewLocation() + Client.GetViewForward() * 500.0f);
+					// 생성 직후 위치를 옮겼으므로 이동 완료를 알린다 (볼륨이 새 위치로 영역을 다시 등록한다)
+					Actor->PostEditMove(true);
+				}
 				if (OnActorSpawned)
 					OnActorSpawned(Actor);
 			}
@@ -531,6 +536,8 @@ void FViewportsPanel::DrawSpawnMenu(FEditorViewportClient& Client)
 	Spawn("Decal", ADecalActor::StaticClass());
 	Spawn("Height Fog", AExponentialHeightFogActor::StaticClass());
 	Spawn("Particle System", AParticleSystemActor::StaticClass());
+	ImGui::SeparatorText("Navigation");
+	Spawn("Nav Mesh Bounds Volume", ANavMeshBoundsVolume::StaticClass());
 	ImGui::SeparatorText("Car");
 	Spawn("Wheeled Vehicle", AWheeledVehicle::StaticClass());
 	ImGui::EndDisabled();

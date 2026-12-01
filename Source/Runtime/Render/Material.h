@@ -41,6 +41,8 @@ public:
 	EBlendState BlendState = EBlendState::Opaque;
 	EDepthStencilState DepthStencilState = EDepthStencilState::Default;
 	ESamplerState SamplerState = ESamplerState::LinearClamp;
+	// Count면 PSO의 래스터라이저 상태를 그대로 쓴다. 다른 값이면 이 머티리얼만 바꿔 그린다 (예: 깊이 바이어스)
+	ERasterizerState RasterizerOverride = ERasterizerState::Count;
 
 	FVector4 BaseColor = FVector4(1, 1, 1, 1);
 	FVector SpecularColor = FVector(1.0f, 1.0f, 1.0f);

@@ -119,6 +119,12 @@ struct FTileRasterizationContext
 // FRecastTileGenerator
 // ---------------------------------------------------------------------------
 
+// 두 상자가 수평(X, Y)으로 겹치는지
+static bool IntersectsXY(const FBox& A, const FBox& B)
+{
+	return A.Min.X <= B.Max.X && A.Max.X >= B.Min.X && A.Min.Y <= B.Max.Y && A.Max.Y >= B.Min.Y;
+}
+
 FRecastTileGenerator::FRecastTileGenerator(FRecastNavMeshGenerator& ParentGenerator, const int32 InTileX, const int32 InTileY)
     : TileX(InTileX), TileY(InTileY)
 {
@@ -147,6 +153,15 @@ FRecastTileGenerator::FRecastTileGenerator(FRecastNavMeshGenerator& ParentGenera
 	TileConfig.height = TileConfig.tileSize + TileConfig.borderSize * 2;
 
 	TileBBExpandedForAgent = Recast2UnrealBox(TileConfig.bmin, TileConfig.bmax);
+
+	// 이 타일과 겹치는 볼륨만 남긴다
+	for (const FBox& Bounds : ParentGenerator.GetInclusionBounds())
+	{
+		if (IntersectsXY(Bounds, TileBBExpandedForAgent))
+		{
+			InclusionBounds.Add(Bounds);
+		}
+	}
 }
 
 void FRecastTileGenerator::Setup(const FRecastNavMeshGenerator& ParentGenerator)
@@ -218,6 +233,45 @@ bool FRecastTileGenerator::GenerateTile()
 	return GenerateNavigationData(BuildContext);
 }
 
+void FRecastTileGenerator::MarkOutsideInclusionBounds(rcCompactHeightfield& CompactHF) const
+{
+	const float* BMin = CompactHF.bmin;
+	for (int32 Z = 0; Z < CompactHF.height; ++Z)
+	{
+		for (int32 X = 0; X < CompactHF.width; ++X)
+		{
+			const rcCompactCell& Cell = CompactHF.cells[X + Z * CompactHF.width];
+			for (int32 i = static_cast<int32>(Cell.index), End = static_cast<int32>(Cell.index + Cell.count); i < End; ++i)
+			{
+				if (CompactHF.areas[i] == RC_NULL_AREA)
+				{
+					continue;
+				}
+
+				// 칸 가운데 · 바닥 높이를 Unreal 좌표로 바꿔 볼륨 안인지 본다
+				const float RecastPoint[3] = {BMin[0] + (X + 0.5f) * CompactHF.cs, BMin[1] + CompactHF.spans[i].y * CompactHF.ch, BMin[2] + (Z + 0.5f) * CompactHF.cs};
+				const FVector Point = Recast2UnrealPoint(RecastPoint);
+
+				bool bInside = false;
+				for (const FBox& Bounds : InclusionBounds)
+				{
+					if (Point.X >= Bounds.Min.X && Point.X <= Bounds.Max.X && Point.Y >= Bounds.Min.Y && Point.Y <= Bounds.Max.Y &&
+					    Point.Z >= Bounds.Min.Z && Point.Z <= Bounds.Max.Z)
+					{
+						bInside = true;
+						break;
+					}
+				}
+
+				if (!bInside)
+				{
+					CompactHF.areas[i] = RC_NULL_AREA;
+				}
+			}
+		}
+	}
+}
+
 bool FRecastTileGenerator::GenerateNavigationData(rcContext& BuildContext)
 {
 	FTileRasterizationContext RasterContext;
@@ -272,6 +326,9 @@ bool FRecastTileGenerator::GenerateNavigationData(rcContext& BuildContext)
 		KRS_LOG(Error, "GenerateNavigationData: tile ({},{}) rcErodeWalkableArea failed", TileX, TileY);
 		return false;
 	}
+
+	// 볼륨 밖은 잘라 낸다. Erosion 뒤에 하므로 볼륨 경계에서는 반경만큼 깎이지 않고 그대로 잘린다.
+	MarkOutsideInclusionBounds(*RasterContext.CompactHF);
 
 	// 5. 벽까지 거리장을 만들고 Watershed로 영역(Region)을 나눈다 (UE 기본 RegionPartitioning = Watershed)
 	if (!rcBuildDistanceField(&BuildContext, *RasterContext.CompactHF))
@@ -439,31 +496,22 @@ void FRecastNavMeshGenerator::ConfigureBuildProperties(FRecastBuildConfig& OutCo
 void FRecastNavMeshGenerator::UpdateNavigationBounds()
 {
 	TotalNavBounds = FBox(0);
+	InclusionBounds.Empty();
 
 	UNavigationSystemV1* NavSys = GetNavigationSystem();
-	const FNavigationOctree* NavOctree = NavSys ? NavSys->GetNavOctree() : nullptr;
-	if (NavOctree == nullptr)
+	if (NavSys == nullptr)
 	{
 		return;
 	}
 
-	// 옥트리 전체를 덮는 상자로 질의해 모든 원소 바운드를 합친다
-	const float Huge = 1.0e7f;
-	TArray<FNavigationOctreeElement> Elements;
-	NavSys->FindElementsInNavOctree(FBox(FVector(-Huge, -Huge, -Huge), FVector(Huge, Huge, Huge)), Elements);
-	for (const FNavigationOctreeElement& Element : Elements)
+	// UE: 볼륨이 하나도 없으면 아무것도 만들지 않는다
+	for (const FNavigationBounds& Bounds : NavSys->GetNavigationBounds())
 	{
-		if (Element.Data && Element.Data->HasGeometry())
+		if (Bounds.AreaBox.IsValid())
 		{
-			TotalNavBounds += Element.Bounds;
+			InclusionBounds.Add(Bounds.AreaBox);
+			TotalNavBounds += Bounds.AreaBox;
 		}
-	}
-
-	if (TotalNavBounds.IsValid())
-	{
-		// 바닥 바로 위 span과 에이전트 높이가 높이장 안에 들어오게 위아래를 조금 넓힌다
-		TotalNavBounds.Min.Z -= Config.ch;
-		TotalNavBounds.Max.Z += Config.AgentHeight;
 	}
 }
 
@@ -516,6 +564,68 @@ bool FRecastNavMeshGenerator::ConstructTiledNavMesh()
 	return true;
 }
 
+bool FRecastNavMeshGenerator::IsTileInsideNavBounds(const int32 TileX, const int32 TileY) const
+{
+	const float TileWorldSize = Config.tileSize * Config.cs;
+	const float RecastMin[3] = {TileX * TileWorldSize, 0.f, TileY * TileWorldSize};
+	const float RecastMax[3] = {(TileX + 1) * TileWorldSize, 0.f, (TileY + 1) * TileWorldSize};
+	const FBox TileBB = Recast2UnrealBox(RecastMin, RecastMax);
+
+	for (const FBox& Bounds : InclusionBounds)
+	{
+		if (IntersectsXY(Bounds, TileBB))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void FRecastNavMeshGenerator::RemoveTileLayers(const int32 TileX, const int32 TileY)
+{
+	dtNavMesh* DetourMesh = DestNavMesh->GetRecastMesh();
+	if (DetourMesh == nullptr)
+	{
+		return;
+	}
+
+	// 한 자리에 층(layer)이 여러 장일 수 있다. Kurisu는 지금 한 장(layer 0)만 만든다.
+	constexpr int32 MaxLayers = 8;
+	const dtMeshTile* Tiles[MaxLayers];
+	const int32 NumLayers = DetourMesh->getTilesAt(TileX, TileY, Tiles, MaxLayers);
+
+	// 지우면 타일 칸이 재사용되므로 참조를 먼저 다 모아 둔다
+	dtTileRef TileRefs[MaxLayers];
+	for (int32 Layer = 0; Layer < NumLayers; ++Layer)
+	{
+		TileRefs[Layer] = DetourMesh->getTileRef(Tiles[Layer]);
+	}
+	for (int32 Layer = 0; Layer < NumLayers; ++Layer)
+	{
+		DetourMesh->removeTile(TileRefs[Layer], nullptr, nullptr);
+	}
+}
+
+bool FRecastNavMeshGenerator::GenerateAndReplaceTile(const int32 TileX, const int32 TileY, int32& OutNumInputTriangles)
+{
+	FRecastTileGenerator TileGenerator(*this, TileX, TileY);
+	TileGenerator.Setup(*this);
+	OutNumInputTriangles += TileGenerator.GetNumRawTriangles();
+
+	if (!TileGenerator.GenerateTile())
+	{
+		return false;
+	}
+
+	// 새 결과가 비어 있어도 옛 타일은 빼야 한다 (물체가 치워져 걸을 곳이 사라진 경우)
+	RemoveTileLayers(TileX, TileY);
+	if (TileGenerator.GetNavigationData().Num() > 0)
+	{
+		AddGeneratedTiles(TileGenerator);
+	}
+	return true;
+}
+
 void FRecastNavMeshGenerator::AddGeneratedTiles(FRecastTileGenerator& TileGenerator)
 {
 	dtNavMesh* DetourMesh = DestNavMesh->GetRecastMesh();
@@ -561,9 +671,10 @@ bool FRecastNavMeshGenerator::RebuildAll()
 
 	if (!TotalNavBounds.IsValid())
 	{
-		// 지오메트리가 하나도 없다: 빈 NavMesh로 둔다
+		// 볼륨이 없다: 빈 NavMesh로 둔다
 		DestNavMesh->GetRecastNavMeshImpl()->SetRecastMesh(nullptr);
-		KRS_LOG(Info, "RecastNavMesh RebuildAll: no navigation geometry");
+		DestNavMesh->RequestDrawingUpdate();
+		KRS_LOG(Info, "RecastNavMesh RebuildAll: no NavMeshBoundsVolume");
 		return true;
 	}
 
@@ -584,27 +695,103 @@ bool FRecastNavMeshGenerator::RebuildAll()
 	{
 		for (int32 TileX = MinX; TileX <= MaxX; ++TileX)
 		{
-			FRecastTileGenerator TileGenerator(*this, TileX, TileY);
-			TileGenerator.Setup(*this);
-			NumInputTriangles += TileGenerator.GetNumRawTriangles();
-
-			if (!TileGenerator.GenerateTile())
+			// 여러 볼륨의 합 상자 안이라도 어느 볼륨과도 겹치지 않는 타일은 건너뛴다
+			if (!IsTileInsideNavBounds(TileX, TileY))
 			{
-				++NumFailedTiles;
 				continue;
 			}
 
-			if (TileGenerator.GetNavigationData().Num() > 0)
+			if (GenerateAndReplaceTile(TileX, TileY, NumInputTriangles))
 			{
-				AddGeneratedTiles(TileGenerator);
 				++NumGeneratedTiles;
+			}
+			else
+			{
+				++NumFailedTiles;
 			}
 		}
 	}
 
+	DestNavMesh->RequestDrawingUpdate();
+
 	const FPImplRecastNavMesh* Impl = DestNavMesh->GetRecastNavMeshImpl();
-	KRS_LOG(Info, "RecastNavMesh RebuildAll: tiles {}x{} (generated {}, failed {}), input tris {}, navmesh tiles {}, polys {}",
+	KRS_LOG(Info, "RecastNavMesh RebuildAll: tiles {}x{} (built {}, failed {}), input tris {}, navmesh tiles {}, polys {}",
 	        MaxX - MinX + 1, MaxY - MinY + 1, NumGeneratedTiles, NumFailedTiles, NumInputTriangles,
 	        Impl->GetNavMeshTilesCount(), Impl->GetNavMeshPolyCount());
 	return true;
+}
+
+void FRecastNavMeshGenerator::RebuildDirtyAreas(const TArray<FNavigationDirtyArea>& DirtyAreas)
+{
+	if (DestNavMesh == nullptr || DirtyAreas.Num() == 0)
+	{
+		return;
+	}
+
+	// 아직 한 번도 만들지 않았으면 전체를 만든다
+	if (DestNavMesh->GetRecastMesh() == nullptr || !TotalNavBounds.IsValid())
+	{
+		UpdateNavigationBounds();
+		if (TotalNavBounds.IsValid())
+		{
+			RebuildAll();
+		}
+		return;
+	}
+
+	// UE: MarkDirtyTiles. 영역과 겹치는 타일을 모은다.
+	// 테두리만큼 넓혀서 본다: 이웃 타일도 테두리 안의 지오메트리로 Erosion을 하기 때문이다.
+	const float TileWorldSize = Config.tileSize * Config.cs;
+	const float BorderWorld = Config.borderSize * Config.cs;
+
+	TArray<std::pair<int32, int32>> DirtyTiles;
+	for (const FNavigationDirtyArea& Area : DirtyAreas)
+	{
+		FBox Expanded = Area.Bounds;
+		Expanded.Min.X -= BorderWorld;
+		Expanded.Min.Y -= BorderWorld;
+		Expanded.Max.X += BorderWorld;
+		Expanded.Max.Y += BorderWorld;
+
+		if (!IntersectsXY(Expanded, TotalNavBounds))
+		{
+			continue;
+		}
+
+		const FBox RcArea = Unreal2RecastBox(Expanded);
+		const int32 MinX = static_cast<int32>(std::floor(RcArea.Min.X / TileWorldSize));
+		const int32 MinY = static_cast<int32>(std::floor(RcArea.Min.Z / TileWorldSize));
+		const int32 MaxX = static_cast<int32>(std::floor(RcArea.Max.X / TileWorldSize));
+		const int32 MaxY = static_cast<int32>(std::floor(RcArea.Max.Z / TileWorldSize));
+
+		for (int32 TileY = MinY; TileY <= MaxY; ++TileY)
+		{
+			for (int32 TileX = MinX; TileX <= MaxX; ++TileX)
+			{
+				const std::pair<int32, int32> Tile(TileX, TileY);
+				if (IsTileInsideNavBounds(TileX, TileY) && std::find(DirtyTiles.begin(), DirtyTiles.end(), Tile) == DirtyTiles.end())
+				{
+					DirtyTiles.Add(Tile);
+				}
+			}
+		}
+	}
+
+	if (DirtyTiles.Num() == 0)
+	{
+		return;
+	}
+
+	// UE: 타일마다 FRecastTileGeneratorTask를 띄우고 끝난 것부터 AddGeneratedTiles. Kurisu는 바로 만든다.
+	int32 NumInputTriangles = 0;
+	for (const std::pair<int32, int32>& Tile : DirtyTiles)
+	{
+		GenerateAndReplaceTile(Tile.first, Tile.second, NumInputTriangles);
+	}
+
+	DestNavMesh->RequestDrawingUpdate();
+
+	const FPImplRecastNavMesh* Impl = DestNavMesh->GetRecastNavMeshImpl();
+	KRS_LOG(Info, "RecastNavMesh RebuildDirtyAreas: {} areas -> {} tiles rebuilt, navmesh tiles {}, polys {}",
+	        DirtyAreas.Num(), DirtyTiles.Num(), Impl->GetNavMeshTilesCount(), Impl->GetNavMeshPolyCount());
 }

@@ -6,6 +6,20 @@
 class UActorComponent;
 class UWorld;
 
+// UE: Engine/Classes/AI/NavigationSystemBase.h. 내비 갱신을 잠시 막는 이유 (비트 플래그)
+namespace ENavigationLockReason
+{
+	enum Type : uint8
+	{
+		Unknown = 1 << 0,
+		AllowUnregister = 1 << 1,
+		MaterialUpdate = 1 << 2,
+		LightingUpdate = 1 << 3,
+		ContinuousEditorMove = 1 << 4, // 에디터에서 기즈모로 끄는 동안. 매 프레임 다시 빌드하지 않는다
+		SpawnOnDragEnter = 1 << 5,
+	};
+}
+
 // UE: Engine/Classes/AI/NavigationSystemBase.h
 // UWorld가 들고 있는 내비 시스템의 공통 부모. 월드는 구현(UNavigationSystemV1)을 모르고 이 인터페이스만 부른다.
 UCLASS()
@@ -24,6 +38,25 @@ public:
 
 	// 월드가 사라지기 전에 불린다. 옥트리와 대기 중인 요청을 버린다.
 	virtual void CleanUp() {}
+
+	// 잠금이 하나라도 걸려 있는 동안은 옥트리 갱신과 NavMesh 재빌드를 미룬다. 풀리면 쌓인 것을 한 번에 처리한다.
+	virtual void AddNavigationUpdateLock(uint8 Flags) {}
+	virtual void RemoveNavigationUpdateLock(uint8 Flags) {}
+};
+
+// UE: FNavigationLockContext. 만들 때 잠그고 사라질 때 푼다.
+// 에디터는 기즈모 드래그가 시작될 때 ContinuousEditorMove로 만들고, 마우스를 떼면 지운다.
+struct FNavigationLockContext
+{
+	FNavigationLockContext(UWorld* InWorld, uint8 InFlags);
+	~FNavigationLockContext();
+
+	FNavigationLockContext(const FNavigationLockContext&) = delete;
+	FNavigationLockContext& operator=(const FNavigationLockContext&) = delete;
+
+private:
+	UWorld* MyWorld = nullptr;
+	uint8 LockReason = 0;
 };
 
 // UE: 엔진 쪽(월드 · 컴포넌트)이 내비 시스템 구현을 모른 채 부르는 창구.

@@ -6,6 +6,24 @@
 #include "UObject/Casts.h"
 #include "Components/ActorComponent.h"
 
+FNavigationLockContext::FNavigationLockContext(UWorld* InWorld, const uint8 InFlags)
+    : MyWorld(InWorld), LockReason(InFlags)
+{
+	if (MyWorld && MyWorld->GetNavigationSystem())
+	{
+		MyWorld->GetNavigationSystem()->AddNavigationUpdateLock(LockReason);
+	}
+}
+
+FNavigationLockContext::~FNavigationLockContext()
+{
+	// 월드가 먼저 정리됐으면 내비 시스템도 없다
+	if (MyWorld && MyWorld->GetNavigationSystem())
+	{
+		MyWorld->GetNavigationSystem()->RemoveNavigationUpdateLock(LockReason);
+	}
+}
+
 namespace FNavigationSystem
 {
 	void AddNavigationSystemToWorld(UWorld& World)

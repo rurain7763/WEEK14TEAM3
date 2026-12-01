@@ -54,7 +54,12 @@ void USceneComponent::PostEditChangeProperty(const FProperty& Property)
 {
 	Super::PostEditChangeProperty(Property);
 	if (Property.Name == "Transform")
+	{
 		MarkTransformDirty();
+		// UE: 디테일 패널에서 트랜스폼을 바꾸면 액터의 PostEditMove(true)가 불린다 (값 입력 한 번 = 이동 완료)
+		if (AActor* Owner = GetOwner(); Owner && Owner->GetRootComponent() == this)
+			Owner->PostEditMove(true);
+	}
 	else if (Property.Name == "bVisible" || Property.Name == "bHiddenInGame")
 		UpdateChildVisibility(this, false, false, false);
 }

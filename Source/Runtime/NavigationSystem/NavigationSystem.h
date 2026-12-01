@@ -2,9 +2,13 @@
 
 #include "NavigationSystemBase.h"
 #include "NavigationOctreeController.h"
+#include "NavigationDirtyAreasController.h"
+#include "NavigationSystemTypes.h"
 #include "NavigationSystem.generated.h"
 
 class UActorComponent;
+class ANavigationData;
+class ANavMeshBoundsVolume;
 
 // UE: NavigationSystem/Public/NavigationSystem.h
 UCLASS()
@@ -15,7 +19,7 @@ class UNavigationSystemV1 : public UNavigationSystemBase
 public:
 	virtual ~UNavigationSystemV1() override = default;
 
-	// 등록 대기열에 쌓인 요청을 옥트리에 넣는다
+	// 1) 볼륨 변경 반영 2) 등록 대기열 → 옥트리 3) 빠진 NavMesh 액터 생성 4) 빌드 요청 · dirty 영역 처리
 	virtual void Tick(float DeltaSeconds) override;
 
 	// UE: InitializeForWorld → OnWorldInitDone → DoInitialSetup → ConditionalPopulateNavOctree
@@ -25,7 +29,6 @@ public:
 	virtual void CleanUp() override;
 
 	// 옥트리를 만들고 지오메트리 export 함수를 연결한 뒤, 대기 중인 요청을 바로 처리한다
-	// TODO(등록 알림): 이미 월드에 있는 레벨 컴포넌트들을 순회해 등록한다
 	void ConditionalPopulateNavOctree();
 
 	// 옥트리와 대기 중인 요청을 모두 버린다 (월드 정리)
@@ -52,9 +55,58 @@ public:
 	// 상자와 겹치는 옥트리 원소를 모은다 (UE: FindElementsInNavOctree)
 	void FindElementsInNavOctree(const FBox& QueryBox, TArray<FNavigationOctreeElement>& Elements);
 
+	// ---- 내비게이션 영역 (NavMeshBoundsVolume) ----
+
+	void OnNavigationBoundsAdded(ANavMeshBoundsVolume* NavVolume);
+	void OnNavigationBoundsRemoved(ANavMeshBoundsVolume* NavVolume);
+	void OnNavigationBoundsUpdated(ANavMeshBoundsVolume* NavVolume);
+
+	// 등록된 볼륨 영역들. 생성기는 이 영역 안만 만든다.
+	const TArray<FNavigationBounds>& GetNavigationBounds() const { return RegisteredNavBounds; }
+
+	// ---- 내비 데이터 (ARecastNavMesh) ----
+
+	// ANavigationData가 월드에 들어오고 나갈 때 스스로 부른다
+	void RegisterNavData(ANavigationData* NavData);
+	void UnregisterNavData(ANavigationData* NavData);
+
+	ANavigationData* GetDefaultNavDataInstance() const { return MainNavData; }
+
+	// 내비 데이터 전체를 다음 Tick에 처음부터 다시 만든다
+	void RequestFullRebuild() { bFullRebuildRequested = true; }
+
+	// ---- 갱신 잠금 ----
+
+	virtual void AddNavigationUpdateLock(uint8 Flags) override { NavUpdateLockFlags |= Flags; }
+	virtual void RemoveNavigationUpdateLock(uint8 Flags) override { NavUpdateLockFlags &= ~Flags; }
+	bool IsNavigationUpdateLocked() const { return NavUpdateLockFlags != 0; }
+
 protected:
 	void RegisterComponentToNavOctree(UActorComponent* Comp);
 	void UnregisterComponentToNavOctree(UActorComponent* Comp);
 
+	void AddNavigationBoundsUpdateRequest(const FNavigationBoundsUpdateRequest& UpdateRequest);
+
+	// 쌓인 볼륨 요청을 RegisteredNavBounds에 반영하고, 영역이 바뀌었으면 내비 데이터에 알린다
+	void PerformNavigationBoundsUpdate(const TArray<FNavigationBoundsUpdateRequest>& UpdateRequests);
+
+	// 볼륨은 있는데 내비 데이터가 없으면 ARecastNavMesh를 월드에 만든다 (UE: bAutoCreateNavigationData)
+	void SpawnMissingNavigationData();
+
+	// dirty 영역을 모을지. 게임 월드는 정적 내비게이션이라 처음 한 번만 만든다.
+	bool IsEditorWorld() const;
+
 	FNavigationOctreeController DefaultOctreeController;
+	FNavigationDirtyAreasController DefaultDirtyAreasController;
+
+	TArray<FNavigationBounds> RegisteredNavBounds;
+	TArray<FNavigationBoundsUpdateRequest> PendingNavBoundsUpdates;
+
+	TArray<ANavigationData*> NavDataSet;
+	ANavigationData* MainNavData = nullptr;
+
+	bool bFullRebuildRequested = false;
+
+	// ENavigationLockReason 비트. 0이 아니면 Tick이 옥트리 갱신과 재빌드를 미룬다.
+	uint8 NavUpdateLockFlags = 0;
 };
