@@ -196,17 +196,26 @@ void ALandscapeActor::LoadDefaultSplatTexturesIfAvailable()
 		SplatMap = TryLoadIfPresent("Landscape/SplatMap.png");
 	}
 
-	constexpr const char* DefaultLayerPaths[MaxLayerCount] = {
-	    "Landscape/Layer0_Grass.png",
-	    "Landscape/Layer1_Dirt.png",
-	    "Landscape/Layer2_Rock.png",
-	    "Landscape/Layer3_Sand.png",
+	struct FDefaultLayerPaths
+	{
+		const char* Albedo;
+		const char* Normal;
+	};
+	constexpr FDefaultLayerPaths DefaultLayerPaths[MaxLayerCount] = {
+	    {"Landscape/Layer0_Grass.png", "Landscape/Layer0_Grass_Normal.png"},
+	    {"Landscape/Layer1_Dirt.png", "Landscape/Layer1_Dirt_Normal.png"},
+	    {"Landscape/Layer2_Rock.png", "Landscape/Layer2_Rock_Normal.png"},
+	    {"Landscape/Layer3_Sand.png", "Landscape/Layer3_Sand_Normal.png"},
 	};
 	for (int32 i = 0; i < MaxLayerCount; ++i)
 	{
 		if (!Layers[i].AlbedoTexture)
 		{
-			Layers[i].AlbedoTexture = TryLoadIfPresent(DefaultLayerPaths[i]);
+			Layers[i].AlbedoTexture = TryLoadIfPresent(DefaultLayerPaths[i].Albedo);
+		}
+		if (!Layers[i].NormalTexture)
+		{
+			Layers[i].NormalTexture = TryLoadIfPresent(DefaultLayerPaths[i].Normal);
 		}
 	}
 }
