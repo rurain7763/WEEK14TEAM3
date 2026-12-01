@@ -8,19 +8,21 @@
 struct FNavigationDirtyElement;
 struct FNavigationOctreeController;
 struct FNavigationOctreeElement;
+struct FNavigationDirtyAreasController;
 
 // UE: NavigationSystem/Public/NavigationDataHandler.h
 // 옥트리 등록 · 해제 로직. 필요할 때 스택에 만들어 쓰는 임시 객체다.
 struct FNavigationDataHandler
 {
 	FNavigationOctreeController& OctreeController;
+	FNavigationDirtyAreasController& DirtyAreasController;
 
-	explicit FNavigationDataHandler(FNavigationOctreeController& InOctreeController);
+	FNavigationDataHandler(FNavigationOctreeController& InOctreeController, FNavigationDirtyAreasController& InDirtyAreasController);
 
 	// Origin을 중심으로 반 크기 Radius인 옥트리를 만든다
 	void ConstructNavOctree(const FVector& Origin, float Radius);
 
-	// 옥트리에서 원소를 뺀다 (UE는 여기서 그 영역 타일을 dirty로 표시한다)
+	// 옥트리에서 원소를 빼고, 원소가 있던 영역을 dirty로 표시한다
 	void RemoveFromNavOctree(const FOctreeElementId2& ElementId, int32 UpdateFlags);
 
 	// 상자와 겹치는 옥트리 원소를 모은다 (타일 빌드가 그 타일의 지오메트리를 찾을 때 쓴다)

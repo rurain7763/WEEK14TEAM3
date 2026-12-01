@@ -278,6 +278,15 @@ void FRenderDevice::CreateStates()
 		Desc.CullMode = D3D11_CULL_FRONT;
 		Device->CreateRasterizerState(&Desc, RasterizerStates[(uint8)ERasterizerState::SolidFront].GetAddressOf());
 
+		// 깊이 버퍼 한 칸(quantum) 단위로 당긴다. 멀리서는 한 칸이 커지므로 거리와 상관없이 바닥보다 몇 칸 앞에 놓인다.
+		// 비스듬히 볼수록 픽셀 안 깊이 변화가 커지므로 기울기 비례 항도 함께 준다.
+		Desc.CullMode = D3D11_CULL_BACK;
+		Desc.DepthBias = -16;
+		Desc.SlopeScaledDepthBias = -1.5f;
+		Device->CreateRasterizerState(&Desc, RasterizerStates[(uint8)ERasterizerState::SolidBackDepthBias].GetAddressOf());
+		Desc.DepthBias = 0;
+		Desc.SlopeScaledDepthBias = 0.0f;
+
 		Desc.FillMode = D3D11_FILL_WIREFRAME;
 		Desc.CullMode = D3D11_CULL_NONE;
 		Desc.DepthBias = -50;

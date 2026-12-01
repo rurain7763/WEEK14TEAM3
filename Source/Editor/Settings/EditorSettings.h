@@ -73,6 +73,7 @@ struct FEditorSettings
 	bool bShowCameraOverlay = true;
 	bool bShowSkeletalMesh = true;
 	bool bShowParticles = true;
+	bool bShowNavigation = false; // UE: Show → Navigation (P 키)
 
 	inline uint32 GetDirectionalShadowMapSize() const { return DirectionalShadowMapSizePerLevels[DirectionalShadowMapSizeLevel]; }
 	inline uint32 GetPointShadowMapSize() const { return PointShadowMapSizePerLevels[PointShadowMapSizeLevel]; }

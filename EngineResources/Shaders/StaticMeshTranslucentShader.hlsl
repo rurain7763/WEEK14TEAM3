@@ -94,6 +94,9 @@ float4 mainPS(PS_INPUT input) : SV_TARGET
 #if VF_MESH_PARTICLE
     // 파티클 Color/Alpha 모듈 값이 인스턴스 색으로 들어온다
     texColor *= input.color * BaseColor;
+#else
+    // 일반 반투명 메시는 머티리얼 색(알파 포함)을 곱한다. 기본 머티리얼 색은 흰색이라 기존 모양은 그대로다.
+    texColor *= BaseColor;
 #endif
     texColor.a *= FogTransmittance(input.worldPosition);
     return texColor;

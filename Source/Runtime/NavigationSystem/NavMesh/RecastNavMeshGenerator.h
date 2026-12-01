@@ -117,6 +117,9 @@ protected:
 	// RelevantData의 CollisionData(FRecastGeometryCache)를 RawGeometry에 복사한다
 	void AppendGeometry(const FNavigationRelevantData& RelevantData);
 
+	// 볼륨(InclusionBounds) 밖의 걸을 수 있는 칸을 걸을 수 없음으로 바꿔, NavMesh가 볼륨 경계에서 잘리게 한다
+	void MarkOutsideInclusionBounds(rcCompactHeightfield& CompactHF) const;
+
 	// Heightfield → CompactHeightfield → Region → Contour → PolyMesh → Detour 타일
 	// UE는 압축 레이어(dtTileCache)를 거쳐 GenerateCompressedLayers → GenerateNavigationData로 나눈다.
 	// Kurisu는 레이어 없이 타일 하나에 한 장을 바로 만든다.
@@ -132,6 +135,9 @@ protected:
 
 	// 부모 설정에 이 타일의 bmin/bmax · width/height를 채운 복사본
 	FRecastBuildConfig TileConfig;
+
+	// 이 타일과 겹치는 볼륨 영역 (Unreal 좌표)
+	TArray<FBox> InclusionBounds;
 
 	TArray<FRecastRawGeometryElement> RawGeometry;
 	TArray<FNavMeshTileData> NavigationData;
@@ -151,9 +157,13 @@ public:
 	// 빌드 영역을 다시 구하고, dtNavMesh를 새로 만들어 모든 타일을 생성한다
 	virtual bool RebuildAll() override;
 
+	// dirty 영역과 겹치는 타일만 다시 만들어 갈아 끼운다
+	virtual void RebuildDirtyAreas(const TArray<FNavigationDirtyArea>& DirtyAreas) override;
+
 	const FRecastBuildConfig& GetConfig() const { return Config; }
 	ARecastNavMesh* GetOwner() const { return DestNavMesh; }
 	const FBox& GetTotalNavBounds() const { return TotalNavBounds; }
+	const TArray<FBox>& GetInclusionBounds() const { return InclusionBounds; }
 
 	// 타일과 겹치는 옥트리 원소를 찾을 때 쓴다
 	UNavigationSystemV1* GetNavigationSystem() const;
@@ -168,16 +178,28 @@ protected:
 	// 빌드 영역에 맞는 빈 dtNavMesh를 만들어 DestNavMesh에 넘긴다
 	bool ConstructTiledNavMesh();
 
-	// UE는 NavMeshBoundsVolume들의 합이다. Kurisu에는 볼륨이 없으므로 옥트리 원소 바운드의 합을 쓴다.
+	// 내비 시스템에 등록된 NavMeshBoundsVolume 영역을 읽어 InclusionBounds와 TotalNavBounds를 채운다
 	void UpdateNavigationBounds();
+
+	// 타일 하나를 만들어 갈아 끼운다. 걸을 곳이 없으면 기존 타일만 뺀다
+	bool GenerateAndReplaceTile(int32 TileX, int32 TileY, int32& OutNumInputTriangles);
 
 	// 타일 바이너리를 dtNavMesh에 붙인다 (같은 자리에 기존 타일이 있으면 먼저 뺀다)
 	void AddGeneratedTiles(FRecastTileGenerator& TileGenerator);
+
+	// (TileX, TileY) 자리의 타일을 모두 뺀다
+	void RemoveTileLayers(int32 TileX, int32 TileY);
+
+	// 타일 영역(Unreal 좌표)이 볼륨과 겹치는지
+	bool IsTileInsideNavBounds(int32 TileX, int32 TileY) const;
 
 	ARecastNavMesh* DestNavMesh = nullptr;
 
 	FRecastBuildConfig Config;
 
-	// 빌드할 영역 (Unreal 좌표)
+	// 빌드할 영역 = 볼륨들의 합 (Unreal 좌표)
 	FBox TotalNavBounds = FBox(0);
+
+	// 볼륨 하나하나 (Unreal 좌표)
+	TArray<FBox> InclusionBounds;
 };

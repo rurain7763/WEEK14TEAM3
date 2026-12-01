@@ -172,6 +172,9 @@ void ULevel::Serialize(FStructuredArchive::FRecord Record)
 
 		if (Actor)
 		{
+			// 등록에 쓰이는 트랜스폼과 볼륨·충돌 값을 먼저 읽는다.
+			if (OwningWorld->IsInitialized())
+				Actor->UnregisterAllComponents();
 			// The restore override only permits allocation before reading the saved transform and properties.
 			Actor->SpawnCollisionHandlingMethod = Class->GetDefaultObject<AActor>()->SpawnCollisionHandlingMethod;
 			Actor->Serialize(ActorRecord);
@@ -194,4 +197,11 @@ void ULevel::Serialize(FStructuredArchive::FRecord Record)
 					Pending.Child->GetRootComponent()->SetupAttachment(Parent, EAttachmentRule::KeepRelative);
 				break;
 			}
+
+	// 초기화된 에디터 월드는 어태치먼트까지 복구한 뒤 등록한다.
+	// OpenLevel은 새 월드의 InitializeActorsForPlay에서 등록한다.
+	if (OwningWorld->IsInitialized())
+		for (AActor* Actor : Actors)
+			if (Actor)
+				Actor->RegisterAllComponents();
 }

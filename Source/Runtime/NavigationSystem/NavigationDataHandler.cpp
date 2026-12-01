@@ -3,11 +3,12 @@
 #include "NavigationElement.h"
 #include "NavigationDirtyElement.h"
 #include "NavigationOctreeController.h"
+#include "NavigationDirtyAreasController.h"
 #include "Core/EngineLog.h"
 #include <utility>
 
-FNavigationDataHandler::FNavigationDataHandler(FNavigationOctreeController& InOctreeController)
-    : OctreeController(InOctreeController)
+FNavigationDataHandler::FNavigationDataHandler(FNavigationOctreeController& InOctreeController, FNavigationDirtyAreasController& InDirtyAreasController)
+    : OctreeController(InOctreeController), DirtyAreasController(InDirtyAreasController)
 {
 }
 
@@ -23,7 +24,8 @@ void FNavigationDataHandler::RemoveFromNavOctree(const FOctreeElementId2& Elemen
 	{
 		const FNavigationOctreeElement& ElementData = OctreeController.NavOctree->GetElementById(ElementId);
 
-		// TODO(dirty area): UE는 여기서 ElementData.Bounds 영역을 dirty로 표시해, 이 물체가 있던 타일을 다시 빌드하게 한다.
+		// 이 물체가 있던 자리의 타일을 다시 만들게 한다
+		DirtyAreasController.AddArea(ElementData.Bounds);
 
 		// RemoveNode가 원소를 지우므로 핸들을 먼저 복사해 둔다
 		const FNavigationElementHandle ElementHandle = ElementData.GetSourceElement()->GetHandle();
@@ -118,8 +120,8 @@ void FNavigationDataHandler::UpdateNavOctreeElement(FNavigationElementHandle Ele
 		return;
 	}
 
-	// TODO(dirty area): UE는 여기서 옥트리에 있던 원소의 바운드를 꺼내(GetNavOctreeElementData)
-	// 새 요청의 PrevBounds로 남긴다. 처리할 때 옛 자리와 새 자리의 타일을 모두 다시 빌드하기 위해서다.
+	// 옛 자리는 아래 해제(RemoveFromNavOctree)가, 새 자리는 처리 때(AddElementToNavOctree) dirty로 표시한다.
+	// UE는 옛 바운드를 요청의 PrevBounds에 남겨 처리 때 함께 표시한다.
 
 	// don't invalidate pending requests
 	UpdateFlags |= FNavigationOctreeController::OctreeUpdate_Refresh;
@@ -154,7 +156,6 @@ void FNavigationDataHandler::ProcessPendingOctreeUpdates()
 void FNavigationDataHandler::AddElementToNavOctree(const FNavigationDirtyElement& DirtyElement)
 {
 	// 처리 전에 등록 해제된 요청은 건너뛴다
-	// UE는 여기서 이전 바운드 영역을 dirty로 표시해 그 타일을 다시 빌드하게 한다 (TODO(dirty area))
 	if (DirtyElement.bInvalidRequest)
 	{
 		return;
@@ -164,4 +165,7 @@ void FNavigationDataHandler::AddElementToNavOctree(const FNavigationDirtyElement
 	const FBox ElementBounds = DirtyElement.NavigationElement->GetBounds();
 
 	OctreeController.NavOctree->AddNode(ElementBounds, OctreeElement);
+
+	// 새로 들어온 자리의 타일을 다시 만들게 한다
+	DirtyAreasController.AddArea(ElementBounds);
 }

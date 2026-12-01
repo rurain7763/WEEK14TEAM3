@@ -59,6 +59,7 @@ bool FEditorSettingsManager::SaveSettings() const
 	File << "ShowCameraOverlay=" << Settings.bShowCameraOverlay << "\n";
 	File << "ShowSkeletalMesh=" << Settings.bShowSkeletalMesh << "\n";
 	File << "ShowParticles=" << Settings.bShowParticles << "\n";
+	File << "ShowNavigation=" << Settings.bShowNavigation << "\n";
 
 	File << "LightCullingMode=" << (Settings.LightCullingMode == ELightCullingMode::Off ? "Off" : "Tiled") << "\n";
 	File << "LightingModel=" << (Settings.LightingModel == ELightingModel::Gouraud ? "Gouraud" : Settings.LightingModel == ELightingModel::Lambert ? "Lambert"
@@ -248,6 +249,8 @@ bool FEditorSettingsManager::LoadSettings()
 					Settings.bShowSkeletalMesh = std::stoi(ValueStr);
 				else if (Key == "ShowParticles")
 					Settings.bShowParticles = std::stoi(ValueStr);
+				else if (Key == "ShowNavigation")
+					Settings.bShowNavigation = std::stoi(ValueStr);
 
 				else if (Key == "LightCullingMode")
 				{

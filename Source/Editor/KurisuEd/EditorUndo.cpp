@@ -82,6 +82,9 @@ namespace
 			}
 
 			Target->SetTransform(Transform);
+			// UE: 되돌리기로 옮겨진 액터도 이동 완료로 알린다 (UE는 PostEditUndo)
+			if (AActor* Owner = Target->GetOwner(); Owner && Owner->GetRootComponent() == Target)
+				Owner->PostEditMove(true);
 			if (bHasLightRadius)
 			{
 				if (ULocalLightComponent* Light = Cast<ULocalLightComponent>(Target))

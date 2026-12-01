@@ -6,6 +6,23 @@
 class FPImplRecastNavMesh;
 class dtNavMesh;
 
+// UE: ARecastNavMesh.h의 FRecastDebugGeometry. NavMesh를 그리기 위한 선 · 삼각형 목록 (Unreal 좌표, DrawOffset 적용)
+struct FRecastDebugGeometry
+{
+	TArray<FVector> MeshVerts;   // 다각형 안을 채우는 디테일 삼각형 정점
+	TArray<int32> MeshIndices;   // 삼각형마다 3개 (UE는 영역 종류별 AreaIndices[]로 나눈다)
+	TArray<FVector> PolyEdges;   // 다각형끼리 맞닿은 변 (2개씩 한 선)
+	TArray<FVector> NavMeshEdges; // 걸을 수 있는 영역의 바깥 경계 (2개씩 한 선)
+
+	void Clear()
+	{
+		MeshVerts.Empty();
+		MeshIndices.Empty();
+		PolyEdges.Empty();
+		NavMeshEdges.Empty();
+	}
+};
+
 // UE: NavigationSystem/Public/NavMesh/RecastNavMesh.h
 // Recast/Detour NavMesh를 담는 내비 데이터 액터. 에이전트 · 셀 설정을 들고, 실제 Detour 객체는 FPImplRecastNavMesh가 소유한다.
 // 헤더에 Detour 타입을 노출하지 않으려고 PImpl로 나눴다.
@@ -26,6 +43,16 @@ public:
 	const dtNavMesh* GetRecastMesh() const;
 
 	int32 GetNavMeshTilesCount() const;
+
+	// 모든 타일의 그리기용 지오메트리를 모은다 (UE: GetDebugGeometryForTile)
+	void GetDebugGeometry(FRecastDebugGeometry& OutGeometry) const;
+
+	// 생성 설정이 바뀌면 전체 재빌드를 요청하고, DrawOffset만 바뀌면 그림만 다시 모은다 (UE: PostEditChangeChainProperty)
+	virtual void PostEditChangeProperty(const FProperty& Property) override;
+
+	// NavMesh를 그릴 때 바닥에서 띄우는 높이 (cm). 바닥 면과 겹쳐 깜빡이지 않게 한다
+	UPROPERTY(EditAnywhere)
+	float DrawOffset = 10.f;
 
 	// ---- 타일 · 셀 (UE 5.x는 해상도별 NavMeshResolutionParams로 나뉜다. Kurisu는 한 벌만 둔다) ----
 

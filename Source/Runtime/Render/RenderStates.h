@@ -8,6 +8,7 @@ enum class ERasterizerState : uint8
 	Wireframe,
 	LightShadow,
 	DirectionalLightShadow,
+	SolidBackDepthBias, // 바닥 바로 위에 겹쳐 그리는 디버그 면(NavMesh 등). 깊이를 카메라 쪽으로 당겨 z-fighting을 막는다
 	Count
 };
 enum class EDepthStencilState : uint8
