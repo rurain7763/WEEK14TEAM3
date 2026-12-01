@@ -65,7 +65,7 @@ struct FLandscapeMaterialConstants
 	uint32 WeightmapValidMask = 0;
 	uint32 AlbedoValidMask = 0;
 	uint32 FlipNormalY = 0;
-	uint32 Reserved = 0;
+	uint32 WeightDebugLayerPlusOne = 0;
 };
 
 static_assert(sizeof(FLandscapeMaterialConstants) == 112);

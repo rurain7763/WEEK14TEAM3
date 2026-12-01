@@ -22,7 +22,7 @@ cbuffer LandscapeMaterialParams : register(b2)
     float4 SpecularColorShininess; // rgb: 정반사 색상, w: 광택 지수
     float4 LayerTileScales[LANDSCAPE_WEIGHTMAP_COUNT];
     float4 LayerNormalEncodings[LANDSCAPE_WEIGHTMAP_COUNT];
-    uint4 LandscapeFlags;          // x: 유효 weightmap, y: 유효 Albedo, z: 노멀 Y 반전, w: 예약
+    uint4 LandscapeFlags;          // x: 유효 weightmap, y: 유효 Albedo, z: 노멀 Y 반전, w: 디버그 레이어 + 1
 };
 
 Texture2D Weightmaps[LANDSCAPE_WEIGHTMAP_COUNT] : register(t16);
@@ -226,11 +226,26 @@ VS_OUT Landscape_VS(FVertexFactoryInput Input)
     return Output;
 }
 
-// 레이어 색과 노멀을 섞어 조명 또는 World Normal 색을 출력한다.
+// 지형의 조명 색, World Normal 또는 선택 레이어의 가중치를 출력한다.
 FLandscapeOutput Landscape_PS(VS_OUT Input)
 {
     FLandscapeOutput Output;
     FLandscapeWeights Weights = GetLandscapeLayerWeights(Input.SplatUV);
+#if !VIEW_MODE_WORLD_NORMAL
+    if (LandscapeFlags.w != 0u && LandscapeFlags.w <= LANDSCAPE_LAYER_COUNT)
+    {
+        const uint LayerIndex = LandscapeFlags.w - 1u;
+        const uint MapIndex = LayerIndex / LANDSCAPE_CHANNELS_PER_WEIGHTMAP;
+        const uint Channel = LayerIndex % LANDSCAPE_CHANNELS_PER_WEIGHTMAP;
+        // FXC의 가변 인덱스 경고를 피하도록 맵을 고른 뒤 마스크로 채널을 고른다.
+        const float4 MapWeights = MapIndex == 0u ? Weights.Maps[0] : Weights.Maps[1];
+        const float4 ChannelMask = float4(uint4(0u, 1u, 2u, 3u) == Channel);
+        const float Weight = dot(MapWeights, ChannelMask);
+        Output.LitColor = float4(Weight, Weight, Weight, 1.0f);
+        Output.NormalRoughness = float4(GetLandscapeGeometryNormal(Input), 0.8f);
+        return Output;
+    }
+#endif
     float3 ShadingNormal = EvaluateLandscapeNormal(Input, Weights);
 
 #if VIEW_MODE_WORLD_NORMAL

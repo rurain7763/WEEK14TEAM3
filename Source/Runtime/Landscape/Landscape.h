@@ -10,6 +10,7 @@ class UTexture2D;
 
 struct FLandscapeLayer
 {
+	FString Name;
 	UTexture2D* AlbedoTexture = nullptr;
 	UTexture2D* NormalTexture = nullptr;
 	float TileScale = 0.05f;
@@ -34,9 +35,11 @@ public:
 	bool ImportHeightMapPng(const std::filesystem::path& InHeightMapPath);
 
 	void SetSplatMap(int32 MapIndex, UTexture2D* InSplatMap);
+	void SetLayerName(int32 LayerIndex, FString InName);
 	void SetLayerAlbedo(int32 LayerIndex, UTexture2D* InAlbedo);
 	void SetLayerNormal(int32 LayerIndex, UTexture2D* InNormal);
 	void SetLayerTileScale(int32 LayerIndex, float InTileScale);
+	void SetWeightDebugLayerIndex(int32 LayerIndex);
 	UMaterial* GetOrCreateLandscapeMaterial();
 	FLandscapeMaterialConstants BuildMaterialConstants() const;
 	void SyncLandscapeMaterial();
@@ -51,6 +54,12 @@ public:
 	inline const FLandscapeLayer& GetLayer(int32 LayerIndex) const
 	{
 		return Layers[LayerIndex];
+	}
+
+	// 가중치 미리보기에서 선택한 레이어 슬롯을 반환한다.
+	int32 GetWeightDebugLayerIndex() const
+	{
+		return WeightDebugLayerIndex;
 	}
 
 	inline float GetHeightMapScale() const
@@ -107,5 +116,6 @@ private:
 
 	UTexture2D* SplatMaps[WeightmapCount]{};
 	FLandscapeLayer Layers[MaxLayerCount];
+	int32 WeightDebugLayerIndex = INDEX_NONE;
 	UMaterial* LandscapeMaterial = nullptr;
 };

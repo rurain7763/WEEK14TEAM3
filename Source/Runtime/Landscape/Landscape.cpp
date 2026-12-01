@@ -32,6 +32,8 @@ ALandscapeActor::ALandscapeActor()
 {
 	USceneComponent* Root = CreateDefaultSubobject<USceneComponent>("RootComponent");
 	SetRootComponent(Root);
+	for (int32 Index = 0; Index < MaxLayerCount; ++Index)
+		SetLayerName(Index, {});
 }
 
 void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
@@ -71,8 +73,12 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 		if (Ar.IsLoading())
 		{
 			SplatMaps[1] = nullptr;
-			for (int32 Index = ChannelsPerWeightmap; Index < MaxLayerCount; ++Index)
-				Layers[Index] = FLandscapeLayer{};
+			for (int32 Index = 0; Index < MaxLayerCount; ++Index)
+			{
+				if (Index >= ChannelsPerWeightmap)
+					Layers[Index] = FLandscapeLayer{};
+				SetLayerName(Index, {});
+			}
 		}
 
 		int32 LayerCount = MaxLayerCount;
@@ -85,6 +91,8 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 			SerializeLandscapeTexture(LayerRecord.EnterField("Albedo"), Layer.AlbedoTexture);
 			SerializeLandscapeTexture(LayerRecord.EnterField("Normal"), Layer.NormalTexture);
 			LayerRecord << SA_VALUE("TileScale", Layer.TileScale);
+			if (auto NameSlot = LayerRecord.TryEnterField("Name", true))
+				*NameSlot << Layer.Name;
 		}
 
 		if (LayerCount > ChannelsPerWeightmap)
@@ -159,6 +167,15 @@ void ALandscapeActor::SetSplatMap(int32 MapIndex, UTexture2D* InSplatMap)
 	SyncLandscapeMaterial();
 }
 
+// 레이어의 표시 이름을 바꾸고, 비어 있으면 슬롯 기본 이름을 사용한다.
+void ALandscapeActor::SetLayerName(int32 LayerIndex, FString InName)
+{
+	if (LayerIndex < 0 || LayerIndex >= MaxLayerCount)
+		return;
+
+	Layers[LayerIndex].Name = InName.empty() ? std::format("Layer {}", LayerIndex) : std::move(InName);
+}
+
 // 지정 레이어의 Albedo 텍스처를 교체하고 머티리얼과 프록시를 동기화한다.
 void ALandscapeActor::SetLayerAlbedo(int32 LayerIndex, UTexture2D* InAlbedo)
 {
@@ -194,6 +211,16 @@ void ALandscapeActor::SetLayerTileScale(int32 LayerIndex, float InTileScale)
 	SyncLandscapeMaterial();
 }
 
+// 선택한 레이어를 미리 보거나 미리보기를 끄고 청크에 반영한다.
+void ALandscapeActor::SetWeightDebugLayerIndex(int32 LayerIndex)
+{
+	if (LayerIndex < INDEX_NONE || LayerIndex >= MaxLayerCount || LayerIndex == WeightDebugLayerIndex)
+		return;
+
+	WeightDebugLayerIndex = LayerIndex;
+	SyncLandscapeMaterial();
+}
+
 // 지형 전용 PSO를 쓰는 공유 머티리얼을 최초 1회 생성해 반환한다.
 UMaterial* ALandscapeActor::GetOrCreateLandscapeMaterial()
 {
@@ -211,6 +238,7 @@ UMaterial* ALandscapeActor::GetOrCreateLandscapeMaterial()
 FLandscapeMaterialConstants ALandscapeActor::BuildMaterialConstants() const
 {
 	FLandscapeMaterialConstants Constants{};
+	Constants.WeightDebugLayerPlusOne = static_cast<uint32>(WeightDebugLayerIndex + 1);
 	if (LandscapeMaterial)
 	{
 		Constants.BaseColor = LandscapeMaterial->BaseColor;

@@ -2138,7 +2138,35 @@ namespace
 		return Texture != nullptr || bPicked;
 	}
 
-	// RGBA 채널마다 알베도, 노멀맵, 타일 스케일을 편집한다.
+	// 이름으로 가중치를 미리 볼 레이어를 고르거나 미리보기를 끈다.
+	void DrawLandscapeWeightDebug(ALandscapeActor& Landscape)
+	{
+		ImGui::TableNextRow();
+		ImGui::TableSetColumnIndex(0);
+		DrawPropertyGridLabel("Weight Preview");
+		ImGui::TableSetColumnIndex(1);
+		ImGui::SetNextItemWidth(-1.0f);
+
+		const int32 SelectedIndex = Landscape.GetWeightDebugLayerIndex();
+		const char* Preview = SelectedIndex == INDEX_NONE ? "Off" : Landscape.GetLayer(SelectedIndex).Name.c_str();
+		if (ImGui::BeginCombo("##WeightPreview", Preview))
+		{
+			if (ImGui::Selectable("Off", SelectedIndex == INDEX_NONE))
+				Landscape.SetWeightDebugLayerIndex(INDEX_NONE);
+
+			for (int32 LayerIndex = 0; LayerIndex < ALandscapeActor::MaxLayerCount; ++LayerIndex)
+			{
+				ImGui::PushID(LayerIndex);
+				const FString Label = std::format("{} [{}]", Landscape.GetLayer(LayerIndex).Name, LayerIndex);
+				if (ImGui::Selectable(Label.c_str(), SelectedIndex == LayerIndex))
+					Landscape.SetWeightDebugLayerIndex(LayerIndex);
+				ImGui::PopID();
+			}
+			ImGui::EndCombo();
+		}
+	}
+
+	// RGBA 채널마다 레이어 이름, 알베도, 노멀맵, 타일 스케일을 편집한다.
 	bool DrawLandscapeLayers(ALandscapeActor& Landscape)
 	{
 		constexpr char Channels[] = "RGBA";
@@ -2156,6 +2184,19 @@ namespace
 			{
 				const FLandscapeLayer& Layer = Landscape.GetLayer(LayerIndex);
 				++GStructIndentLevel;
+
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				DrawPropertyGridLabel("Name");
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1.0f);
+				char Name[256]{};
+				strncpy_s(Name, Layer.Name.c_str(), sizeof(Name) - 1);
+				if (ImGui::InputText("##Name", Name, sizeof(Name)))
+				{
+					Landscape.SetLayerName(LayerIndex, Name);
+					bChanged = true;
+				}
 
 				ImGui::TableNextRow();
 				ImGui::TableSetColumnIndex(0);
@@ -2277,6 +2318,7 @@ namespace
 							ImGui::SetTooltip("Test import is available before height data is loaded.");
 						for (int32 MapIndex = 0; MapIndex < ALandscapeActor::WeightmapCount; ++MapIndex)
 							bChanged |= DrawLandscapeSplatMap(*Landscape, MapIndex);
+						DrawLandscapeWeightDebug(*Landscape);
 						bChanged |= DrawLandscapeLayers(*Landscape);
 					}
 					EndPropertyGridTable();
