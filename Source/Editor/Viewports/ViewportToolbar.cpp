@@ -22,7 +22,6 @@
 #include "Core/StatOverlay.h"
 #include "Core/Stats/LightweightStats.h"
 #include "NavigationSystem/NavMesh/NavMeshBoundsVolume.h"
-#include "NavigationSystem/NavigationTestingActor.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -541,7 +540,6 @@ void FViewportsPanel::DrawSpawnMenu(FEditorViewportClient& Client)
 	Spawn("Particle System", AParticleSystemActor::StaticClass());
 	ImGui::SeparatorText("Navigation");
 	Spawn("Nav Mesh Bounds Volume", ANavMeshBoundsVolume::StaticClass());
-	Spawn("Navigation Testing Actor", ANavigationTestingActor::StaticClass());
 	ImGui::SeparatorText("Car");
 	Spawn("Wheeled Vehicle", AWheeledVehicle::StaticClass());
 	ImGui::EndDisabled();

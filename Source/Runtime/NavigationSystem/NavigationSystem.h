@@ -83,10 +83,6 @@ public:
 	// 질의의 NavData가 비어 있으면 MainNavData를 쓰고, 그것도 없으면 Error다.
 	FPathFindingResult FindPathSync(FPathFindingQuery Query) const;
 
-	// 내비 데이터가 빌드를 끝냈다 (UE: OnNavigationGenerationFinishedDelegate.Broadcast).
-	// Kurisu는 델리게이트가 없어 같은 월드의 ANavigationTestingActor를 직접 다시 찾게 한다.
-	void OnNavigationGenerationFinished(ANavigationData& NavData);
-
 	// ---- 갱신 잠금 ----
 
 	virtual void AddNavigationUpdateLock(uint8 Flags) override { NavUpdateLockFlags |= Flags; }

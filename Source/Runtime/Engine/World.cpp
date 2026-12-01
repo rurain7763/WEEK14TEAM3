@@ -1131,7 +1131,7 @@ bool UWorld::SweepSingle(const FRay& WorldRay, float MaxDistance, float Radius, 
 	    [&](FPrimitiveSceneProxy* Proxy, float& InOutNearestT)
 	    {
 		    UPrimitiveComponent* Component = Proxy ? Proxy->GetComponent() : nullptr;
-		    if (!Component || !Component->IsShown(true) ||
+		    if (!Component || !Component->IsShown(true) || !Component->BlocksCPUSweep() ||
 		        !Component->GetOwner() || !Component->GetOwner()->GetActorEnableCollision() ||
 		        Component->GetOwner() == IgnoreActor || Component->GetOwner()->GetWorld() != this)
 			    return false;
@@ -1207,7 +1207,7 @@ void UWorld::GatherSweepCandidates(const FBox& Bounds, const AActor* IgnoreActor
 	    {
 		    // SweepSingle의 메시 경로와 같은 조건. 메시가 없는 프록시(파티클, 빌보드)는 제외
 		    UPrimitiveComponent* Component = Proxy ? Proxy->GetComponent() : nullptr;
-		    if (!Component || !Proxy->GetMesh() || !Component->IsShown(true))
+		    if (!Component || !Proxy->GetMesh() || !Component->IsShown(true) || !Component->BlocksCPUSweep())
 			    return;
 		    const AActor* Owner = Component->GetOwner();
 		    if (!Owner || Owner == IgnoreActor || !Owner->GetActorEnableCollision() || Owner->GetWorld() != this)

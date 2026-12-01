@@ -200,6 +200,25 @@ end
 HeaderTool = '"' .. ProjectRoot .. '/Build/Bin/' .. outputdir .. '/KurisuHeaderTool.exe"'
 GeneratedDir = ProjectRoot .. "/Build/Generated"
 
+-- 게임 프로젝트 코드 (UE의 <Project>/Source/<Project>). 엔진(Source/Runtime)과 폴더를 나눠 둔다.
+-- 엔진 lib에는 넣지 않고 에디터와 게임 exe가 직접 컴파일한다. 두 exe 모두 씬에서 이 UClass들을 읽어야 한다.
+GameProjectName = "DefaultProject"
+GameProjectSource = ProjectRoot .. "/" .. GameProjectName .. "/Source/" .. GameProjectName
+
+function ConfigureGameProjectModule()
+	files
+	{
+		GameProjectSource .. "/**.h",
+		GameProjectSource .. "/**.cpp",
+	}
+	includedirs
+	{
+		GameProjectSource,                               -- "TopDown/TopDownCharacter.h"
+		GeneratedDir .. "/" .. GameProjectName,
+	}
+	prebuildcommands { HeaderTool .. ' ' .. GameProjectName .. ' "' .. GeneratedDir .. '/' .. GameProjectName .. '" "' .. GameProjectSource .. '"' }
+end
+
 project "KurisuHeaderTool"
 	location (ProjectRoot .. "/Build/Projects")
 	kind     "ConsoleApp"
@@ -344,6 +363,7 @@ project "KurisuEditor"
 	vpaths
 	{
 		["Editor/*"] = ProjectRoot .. "/Source/Editor/**",
+		[GameProjectName .. "/*"] = GameProjectSource .. "/**",
 		["Runtime/*"] = ProjectRoot .. "/Source/Runtime/**",
 		["ThirdParty/ImGui/*"] = "%{IncludeDir.ImGui}/**",
 		["ThirdParty/ImGuiNodeEditor/*"] = "%{IncludeDir.ImGuiNodeEditor}/**",
@@ -371,6 +391,7 @@ project "KurisuEditor"
 	-- so Debug editor builds also build the (small) game launcher.
 	dependson { "KurisuHeaderTool", "KurisuGame" }
 	prebuildcommands { HeaderTool .. ' Editor "' .. GeneratedDir .. '/Editor" "' .. ProjectRoot .. '/Source/Editor"' }
+	ConfigureGameProjectModule()
 
 	includedirs
 	{
@@ -419,6 +440,7 @@ function ConfigureGameRuntime()
 	pchsource (ProjectRoot .. "/Source/Game/GamePCH.cpp")
 
 	links { "KurisuEngine" }
+	ConfigureGameProjectModule()
 
 	-- 에디터와 같은 이유로 엔진 .obj를 직접 링크한다. 게임 코드는 라이트 액터 등을 직접 참조하지 않아 특히 빠지기 쉽다.
 
@@ -450,7 +472,7 @@ function ConfigureGameRuntime()
 	}
 end
 
--- The launcher is built from engine sources only, so it is an engine artifact.
+-- The launcher is built from engine sources plus the game project module (ConfigureGameProjectModule).
 -- Game packaging and the editor distribution both copy this one executable.
 project "KurisuGame"
 	ConfigureGameRuntime()
