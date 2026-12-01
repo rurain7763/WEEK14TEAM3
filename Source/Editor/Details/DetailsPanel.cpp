@@ -44,6 +44,7 @@
 #include "Asset/AssetManager.h"
 #include "Asset/AssetUtils.h"
 #include "Render/Material.h"
+#include "Render/RenderCommand.h"
 #include "Render/Texture2D.h"
 #include "Render/SkeletalMesh.h"
 #include "Text/Font.h"
@@ -2306,7 +2307,7 @@ namespace
 
 	// 클래스 계층을 따라 올라가며 각 단계의 프로퍼티를 표시
 	bool DrawProperties(UObject* Object, ImFont* CustomFont, ELandscapeHeightMapImport* HeightMapImport = nullptr,
-	                    FLandscapePaintSettings* LandscapePaint = nullptr)
+	                    FLandscapePaintSettings* LandscapePaint = nullptr, const FTexture2D* HeightMapPreview = nullptr)
 	{
 		if (!Object)
 		{
@@ -2379,6 +2380,15 @@ namespace
 						ImGui::EndDisabled();
 						if (bHasHeightMap && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 							ImGui::SetTooltip("Test import is available before height data is loaded.");
+						if (HeightMapPreview && HeightMapPreview->GetSRV())
+						{
+							const float Width = static_cast<float>(HeightMapPreview->GetWidth());
+							const float Height = static_cast<float>(HeightMapPreview->GetHeight());
+							const float MaxSide = FMath::Min(EditorStyle::Scale(96.f), ImGui::GetContentRegionAvail().x);
+							const float Scale = FMath::Max(1.f, MaxSide) / FMath::Max(Width, Height);
+							ImGui::Image((ImTextureID)HeightMapPreview->GetSRV(), {Width * Scale, Height * Scale});
+							ImGui::Text("%d x %d", Landscape->GetHeightMapWidth(), Landscape->GetHeightMapHeight());
+						}
 						for (int32 MapIndex = 0; MapIndex < ALandscapeActor::WeightmapCount; ++MapIndex)
 							bChanged |= DrawLandscapeSplatMap(*Landscape, MapIndex);
 						DrawLandscapeWeightDebug(*Landscape);
@@ -3974,6 +3984,55 @@ void FDetailsPanel::Tick(float DeltaTime)
 {
 }
 
+// 선택한 지형의 16비트 높이 샘플로 패널용 회색조 썸네일을 만든다.
+void FDetailsPanel::UpdateHeightMapPreview(const ALandscapeActor* Landscape)
+{
+	const uint32 ActorId = Landscape ? Landscape->GetUUID() : 0;
+	if (!bHeightMapPreviewDirty && ActorId == HeightMapPreviewActorId)
+		return;
+
+	bHeightMapPreviewDirty = false;
+	HeightMapPreviewActorId = ActorId;
+	HeightMapPreview.reset();
+	if (!Landscape)
+		return;
+
+	const int32 Width = Landscape->GetHeightMapWidth();
+	const int32 Height = Landscape->GetHeightMapHeight();
+	const TArray<uint16>& Samples = Landscape->GetHeightMap();
+	if (Width < 1 || Height < 1 || static_cast<int64>(Width) * Height != Samples.Num())
+		return;
+
+	constexpr int32 MaxPreviewSide = 192;
+	const int32 LongestSide = FMath::Max(Width, Height);
+	const int32 PreviewWidth = LongestSide <= MaxPreviewSide ? Width :
+	                          FMath::Max(1, static_cast<int32>(static_cast<int64>(Width) * MaxPreviewSide / LongestSide));
+	const int32 PreviewHeight = LongestSide <= MaxPreviewSide ? Height :
+	                           FMath::Max(1, static_cast<int32>(static_cast<int64>(Height) * MaxPreviewSide / LongestSide));
+	const auto [Minimum, Maximum] = std::minmax_element(Samples.begin(), Samples.end());
+	const int32 Range = *Maximum - *Minimum;
+	TArray<uint32> Pixels;
+	Pixels.SetNum(PreviewWidth * PreviewHeight);
+	for (int32 Y = 0; Y < PreviewHeight; ++Y)
+	{
+		const int32 Row = static_cast<int64>(2 * Y + 1) * Height / (2 * PreviewHeight);
+		for (int32 X = 0; X < PreviewWidth; ++X)
+		{
+			const int32 Column = static_cast<int64>(2 * X + 1) * Width / (2 * PreviewWidth);
+			// 원본 높이 범위가 좁아도 썸네일에서 밝기 차이를 볼 수 있게 한다.
+			const uint32 Gray = Range > 0 ? (Samples[Row * Width + Column] - *Minimum) * 255 / Range : 128;
+			Pixels[Y * PreviewWidth + X] = 0xFF000000u | Gray | (Gray << 8) | (Gray << 16);
+		}
+	}
+
+	FTextureDesc Desc{};
+	Desc.Width = PreviewWidth;
+	Desc.Height = PreviewHeight;
+	Desc.Format = ETextureFormat::R8G8B8A8_UNorm;
+	Desc.Usage = ETextureUsage::Immutable;
+	HeightMapPreview = RenderCommand::CreateTexture2D(Desc, Pixels.GetData());
+}
+
 // Paint 모드가 켜진 단일 지형 선택을 반환한다.
 ALandscapeActor* FDetailsPanel::GetLandscapePaintTarget() const
 {
@@ -4302,6 +4361,7 @@ void FDetailsPanel::OnRender()
 
 		DrawActorHeader(TargetActor, TargetComponent, UndoHistory);
 		auto* Landscape = Cast<ALandscapeActor>(TargetActor);
+		UpdateHeightMapPreview(Landscape);
 		ELandscapeHeightMapImport HeightMapImport = ELandscapeHeightMapImport::None;
 		DrawCompoenetList(TargetActor, TargetComponent);
 		ImGui::Separator();
@@ -4335,7 +4395,7 @@ void FDetailsPanel::OnRender()
 
 		// 액터 -> 컴포넌트 순으로, 클래스별 프로퍼티 표시
 		ImGui::PushID(TargetActor);
-		DrawProperties(TargetActor, CustomFont, &HeightMapImport, &LandscapePaint);
+		DrawProperties(TargetActor, CustomFont, &HeightMapImport, &LandscapePaint, HeightMapPreview.get());
 		ImGui::PopID();
 
 		if (TargetComponent)
@@ -4464,6 +4524,8 @@ void FDetailsPanel::OnRender()
 				const bool bImported = bImportPng ? Landscape->ImportHeightMapPng(Path) : Landscape->Import(Path);
 				if (bImported)
 				{
+				// ImGui가 현재 프레임의 이전 썸네일을 다 쓴 다음 교체한다.
+				bHeightMapPreviewDirty = true;
 					Landscape->RegisterAllComponents();
 					SelectComponent(Landscape->GetRootComponent());
 				}
@@ -4878,6 +4940,9 @@ void FDetailsPanel::OnActorDestroyed(AActor* Actor)
 		TargetComponent = TargetActor ? TargetActor->GetRootComponent() : nullptr;
 	}
 }
+
+// 디테일 패널의 초기 상태를 만든다.
+FDetailsPanel::FDetailsPanel() = default;
 
 FDetailsPanel::~FDetailsPanel()
 {

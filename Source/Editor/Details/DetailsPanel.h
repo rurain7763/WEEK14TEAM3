@@ -7,6 +7,7 @@
 
 struct FTransform;
 class ALandscapeActor;
+class FTexture2D;
 class FImGuiRenderer;
 class FEditorUndoHistory;
 using FShadowPreviewQuery = std::function<bool(const ULightComponent*, FTexture2DArray*&, TArray<FLightShadowRenderData>&)>;
@@ -25,7 +26,7 @@ struct FLandscapePaintSettings
 class FDetailsPanel : public IEditorPanel
 {
 public:
-	FDetailsPanel() = default;
+	FDetailsPanel();
 	~FDetailsPanel();
 
 	bool Init() override;
@@ -103,6 +104,7 @@ public:
 		if (World != InWorld)
 		{
 			LandscapePaint.bEnabled = false;
+			bHeightMapPreviewDirty = true;
 			bPendingEditCommit = false;
 			PendingEditSnapshots.Empty();
 		}
@@ -118,6 +120,7 @@ public:
 	ImFont* GetCustomFont() { return CustomFont; }
 
 private:
+	void UpdateHeightMapPreview(const ALandscapeActor* Landscape);
 	void DrawShadowPreview();
 	void DrawComponentNameEditor(UActorComponent* Component, UActorComponent*& Selected, bool bRequested);
 	USceneComponent* PendingRootComponent = nullptr;
@@ -132,6 +135,9 @@ private:
 	FEditorUndoHistory* UndoHistory = nullptr;
 	bool bFocused = false;
 	FLandscapePaintSettings LandscapePaint;
+	TUniquePtr<FTexture2D> HeightMapPreview;
+	uint32 HeightMapPreviewActorId = 0;
+	bool bHeightMapPreviewDirty = true;
 	ImFont* CustomFont = nullptr;
 
 	struct FPendingObjectEditSnapshot
