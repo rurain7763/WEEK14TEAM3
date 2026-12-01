@@ -121,6 +121,9 @@ public:
 	void SetVisible(bool bInVisible) { SetVisibility(bInVisible); }
 
 	virtual bool LineTraceComponent(const FRay& WorldRay, FHitResult& OutHit);
+	// 이동 · 카메라가 쓰는 CPU 스윕(UWorld::SweepSingle, 렌더 프록시 AABB 기준)에 막히는 물체로 들어가는가.
+	// 그 스윕은 충돌 설정을 보지 않으므로, 넓은 영역을 덮는 디버그 그리기(NavMesh 등)는 false로 빠진다.
+	virtual bool BlocksCPUSweep() const { return true; }
 	virtual bool LineTraceComponentLocal(const FRay& LocalRay, float& OutT);
 	virtual FBox CalcLocalBounds() const override
 	{

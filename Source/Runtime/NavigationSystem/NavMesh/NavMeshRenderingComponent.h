@@ -24,6 +24,8 @@ public:
 	UNavMeshRenderingComponent();
 
 	virtual FPrimitiveSceneProxy* CreateSceneProxy() override;
+	// 그리기 메시의 AABB가 NavMesh 전체를 덮으므로, 이동 스윕에 들어가면 그 안의 캐릭터가 전혀 움직이지 못한다
+	virtual bool BlocksCPUSweep() const override { return false; }
 
 	// 소유한 ARecastNavMesh에서 그리기용 지오메트리를 새로 모은다 (UE: FNavMeshSceneProxyData::GatherData)
 	void GatherData();
