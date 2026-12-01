@@ -2112,8 +2112,8 @@ namespace
 		return true;
 	}
 
-	// SplatMap PNG를 가져오거나 기본 맵을 만들어 선택한 지형에 적용한다.
-	bool DrawLandscapeSplatMapActions(ALandscapeActor& Landscape)
+	// 지형의 SplatMap을 표시하고 선택, 가져오기, 기본 맵 생성으로 교체한다.
+	bool DrawLandscapeSplatMap(ALandscapeActor& Landscape)
 	{
 		ImGui::TableNextRow();
 		ImGui::TableSetColumnIndex(0);
@@ -2125,11 +2125,66 @@ namespace
 			Texture = FEditorFileUtils::ImportSplatMap();
 		if (ImGui::Button("Create Default"))
 			Texture = FEditorFileUtils::CreateDefaultSplatMap();
-		if (!Texture)
-			return false;
+		if (Texture)
+			Landscape.SetSplatMap(Texture);
 
-		Landscape.SetSplatMap(Texture);
-		return true;
+		const bool bPicked = DrawTexturePicker(Landscape.GetSplatMap(), "##SplatMap",
+		                                      [&Landscape](UTexture2D* Picked) { Landscape.SetSplatMap(Picked); });
+		return Texture != nullptr || bPicked;
+	}
+
+	// RGBA 채널마다 알베도, 노멀맵, 타일 스케일을 편집한다.
+	bool DrawLandscapeLayers(ALandscapeActor& Landscape)
+	{
+		constexpr const char* LayerLabels[] = {"Layer 0 (R)", "Layer 1 (G)", "Layer 2 (B)", "Layer 3 (A)"};
+		bool bChanged = false;
+		for (int32 LayerIndex = 0; LayerIndex < ALandscapeActor::MaxLayerCount; ++LayerIndex)
+		{
+			ImGui::PushID(LayerIndex);
+			ImGui::TableNextRow();
+			ImGui::TableSetColumnIndex(0);
+			ImGui::AlignTextToFramePadding();
+			const ImGuiTreeNodeFlags Flags = ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth;
+			if (ImGui::TreeNodeEx(LayerLabels[LayerIndex], Flags))
+			{
+				const FLandscapeLayer& Layer = Landscape.GetLayer(LayerIndex);
+				++GStructIndentLevel;
+
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				DrawPropertyGridLabel("Albedo");
+				ImGui::TableSetColumnIndex(1);
+				ImGui::PushID("Albedo");
+				bChanged |= DrawTexturePicker(Layer.AlbedoTexture, "##Texture",
+				                              [&Landscape, LayerIndex](UTexture2D* Picked) { Landscape.SetLayerAlbedo(LayerIndex, Picked); });
+				ImGui::PopID();
+
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				DrawPropertyGridLabel("Normal");
+				ImGui::TableSetColumnIndex(1);
+				ImGui::PushID("Normal");
+				bChanged |= DrawTexturePicker(Layer.NormalTexture, "##Texture",
+				                              [&Landscape, LayerIndex](UTexture2D* Picked) { Landscape.SetLayerNormal(LayerIndex, Picked); });
+				ImGui::PopID();
+
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				DrawPropertyGridLabel("Tile Scale");
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1.0f);
+				float TileScale = Layer.TileScale;
+				if (ImGui::DragFloat("##TileScale", &TileScale, 0.001f, 0.f, 0.f, "%.4f"))
+				{
+					Landscape.SetLayerTileScale(LayerIndex, TileScale);
+					bChanged = true;
+				}
+
+				--GStructIndentLevel;
+			}
+			ImGui::PopID();
+		}
+		return bChanged;
 	}
 
 	enum class ELandscapeHeightMapImport
@@ -2160,7 +2215,7 @@ namespace
 		for (auto It = ClassChain.rbegin(); It != ClassChain.rend(); ++It)
 		{
 			UClass* Class = *It;
-			const bool bDrawLandscapeImport = Landscape && Class == ALandscapeActor::StaticClass();
+			const bool bDrawLandscapeSettings = Landscape && Class == ALandscapeActor::StaticClass();
 
 			// 노출할 프로퍼티가 하나도 없으면 헤더도 그리지 않는다
 			bool bHasVisibleProperty = false;
@@ -2172,7 +2227,7 @@ namespace
 					break;
 				}
 			}
-			if (!bHasVisibleProperty && !bDrawLandscapeImport)
+			if (!bHasVisibleProperty && !bDrawLandscapeSettings)
 			{
 				continue;
 			}
@@ -2196,7 +2251,7 @@ namespace
 						if (bReadOnly)
 							ImGui::EndDisabled();
 					}
-					if (bDrawLandscapeImport)
+					if (bDrawLandscapeSettings)
 					{
 						ImGui::TableNextRow();
 						ImGui::TableSetColumnIndex(0);
@@ -2213,7 +2268,8 @@ namespace
 						ImGui::EndDisabled();
 						if (bHasHeightMap && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 							ImGui::SetTooltip("Test import is available before height data is loaded.");
-						bChanged |= DrawLandscapeSplatMapActions(*Landscape);
+						bChanged |= DrawLandscapeSplatMap(*Landscape);
+						bChanged |= DrawLandscapeLayers(*Landscape);
 					}
 					EndPropertyGridTable();
 				}
