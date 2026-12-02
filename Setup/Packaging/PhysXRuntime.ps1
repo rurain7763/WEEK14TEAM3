@@ -23,3 +23,19 @@ function Copy-PhysXRuntime {
     New-Item -ItemType Directory -Path $licenseDirectory -Force | Out-Null
     Copy-Item -LiteralPath $license -Destination $licenseDirectory -Force
 }
+
+function Copy-NvClothRuntime {
+    param(
+        [Parameter(Mandatory = $true)][string]$EngineRoot,
+        [Parameter(Mandatory = $true)][string]$Destination
+    )
+    $sdk = Join-Path $EngineRoot 'Source/ThirdParty/NvCloth'
+    $runtimeDirectory = if (Test-Path -LiteralPath $sdk -PathType Container) {
+        Join-Path $sdk 'lib/x64/release'
+    } else {
+        $EngineRoot
+    }
+    $file = Join-Path $runtimeDirectory 'NvCloth_x64.dll'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing bundled NvCloth runtime: $file" }
+    Copy-Item -LiteralPath $file -Destination $Destination -Force
+}

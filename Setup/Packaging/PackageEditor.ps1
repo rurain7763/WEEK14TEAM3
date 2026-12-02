@@ -36,12 +36,14 @@ try {
     foreach ($dll in $runtimeDlls) { Copy-Item -LiteralPath $dll.FullName -Destination $stage }
     . (Join-Path $PSScriptRoot 'PhysXRuntime.ps1')
     Copy-PhysXRuntime -EngineRoot $engineRoot -Destination $stage
+    Copy-NvClothRuntime -EngineRoot $engineRoot -Destination $stage
     # EngineResources contains the shipped shaders, images, fonts and project templates.
     Copy-Item -LiteralPath (Join-Path $engineRoot 'EngineResources') -Destination $stage -Recurse
     $playerDirectory = Join-Path $stage 'EngineResources\Runtime\Windows-x86_64'
     New-Item -ItemType Directory -Path $playerDirectory -Force | Out-Null
     Copy-Item -LiteralPath $gameExe -Destination $playerDirectory
     Copy-PhysXRuntime -EngineRoot $engineRoot -Destination $playerDirectory
+    Copy-NvClothRuntime -EngineRoot $engineRoot -Destination $playerDirectory
     # The editor packages games with the same script as a source checkout.
     $packagingDirectory = Join-Path $stage 'Setup\Packaging'
     New-Item -ItemType Directory -Path $packagingDirectory -Force | Out-Null

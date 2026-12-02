@@ -70,6 +70,7 @@ try {
     foreach ($dll in $runtimeDlls) { Copy-Item -LiteralPath $dll.FullName -Destination $out }
     . (Join-Path $PSScriptRoot 'PhysXRuntime.ps1')
     Copy-PhysXRuntime -EngineRoot $engineRoot -Destination $out
+    Copy-NvClothRuntime -EngineRoot $engineRoot -Destination $out
     Copy-Item -LiteralPath $projectFile -Destination $out
 
     function Copy-Content([string]$Source, [string]$RelativeTarget) {
