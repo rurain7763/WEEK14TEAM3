@@ -240,7 +240,6 @@ private:
 	void Build();
 	void RegisterAllLandscapes();
 	void EnsureHeightMapTexture();
-	void LoadDefaultLayerTexturesIfAvailable();
 	void UpdateLandscapeMaterialTextures(UMaterial& Material) const;
 
 private:

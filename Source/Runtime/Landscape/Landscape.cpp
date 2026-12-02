@@ -315,7 +315,6 @@ void ALandscapeActor::ApplyHeightMap(TArray<uint16>&& Samples, int32 Width, int3
 	HeightMapHeight = Height;
 	HeightMapTexture.reset();
 
-	LoadDefaultLayerTexturesIfAvailable();
 	SyncLandscapeMaterial();
 	Build();
 	RegisterAllLandscapes();
@@ -712,43 +711,6 @@ void ALandscapeActor::SyncLandscapeMaterial()
 			{
 				Proxy->UpdateMaterialState();
 			}
-		}
-	}
-}
-
-// Content/Landscape 폴더에서 미지정 레이어의 기본 알베도와 노멀 텍스처를 불러온다.
-void ALandscapeActor::LoadDefaultLayerTexturesIfAvailable()
-{
-	auto TryLoadIfPresent = [](const char* RelativePath) -> UTexture2D*
-	{
-		std::error_code ErrorCode;
-		if (!std::filesystem::exists(FPaths::ProjectContentDir() / RelativePath, ErrorCode))
-		{
-			return nullptr;
-		}
-		return UAssetManager::Get().LoadTexture(RelativePath);
-	};
-
-	struct FDefaultLayerPaths
-	{
-		const char* Albedo;
-		const char* Normal;
-	};
-	constexpr FDefaultLayerPaths DefaultLayerPaths[] = {
-	    {"Landscape/Layer0_Grass.png", "Landscape/Layer0_Grass_Normal.png"},
-	    {"Landscape/Layer1_Dirt.png", "Landscape/Layer1_Dirt_Normal.png"},
-	    {"Landscape/Layer2_Rock.png", "Landscape/Layer2_Rock_Normal.png"},
-	    {"Landscape/Layer3_Sand.png", "Landscape/Layer3_Sand_Normal.png"},
-	};
-	for (int32 i = 0; i < ChannelsPerWeightmap; ++i)
-	{
-		if (!Layers[i].AlbedoTexture)
-		{
-			Layers[i].AlbedoTexture = TryLoadIfPresent(DefaultLayerPaths[i].Albedo);
-		}
-		if (!Layers[i].NormalTexture)
-		{
-			Layers[i].NormalTexture = TryLoadIfPresent(DefaultLayerPaths[i].Normal);
 		}
 	}
 }
