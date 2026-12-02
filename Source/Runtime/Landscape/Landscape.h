@@ -83,7 +83,7 @@ struct FLandscapeLayer
 	FString Name;
 	UTexture2D* AlbedoTexture = nullptr;
 	UTexture2D* NormalTexture = nullptr;
-	float TileScale = 0.05f;
+	float TileScale = 1.0f;
 };
 
 struct FLandscapeSurface
@@ -235,7 +235,7 @@ private:
 	void ApplyHeightMap(TArray<uint16>&& Samples, int32 Width, int32 Height);
 	void SerializePaintedWeightmaps(FStructuredArchive::FRecord Record);
 	bool LoadPaintedWeightmapPixels(int32 MapIndex);
-	bool PreparePaintedWeightmaps();
+	bool PreparePaintedWeightmaps(int32 SelectedMapIndex);
 	bool InitPaintedWeightmap(int32 MapIndex, int32 Width, int32 Height, TArray<uint8> Pixels);
 	void Build();
 	void RegisterAllLandscapes();

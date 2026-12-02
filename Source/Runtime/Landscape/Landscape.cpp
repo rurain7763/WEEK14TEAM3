@@ -27,6 +27,12 @@ namespace
 	constexpr int32 TestRawSize = 257;
 	constexpr int32 WeightmapPixelSize = 4;
 
+	// 타일 크기 배수와 월드 단위당 반복 횟수 사이를 변환한다.
+	float ConvertLandscapeTileScale(float Value)
+	{
+		return Value == 0.0f ? 0.0f : FLandscapeMaterialConstants::DefaultTileFrequency / Value;
+	}
+
 	// 픽셀 바이트를 JSON 숫자 배열보다 작은 Base64 문자열로 바꾼다.
 	FString EncodeWeightmapPixels(const TArray<uint8>& Pixels)
 	{
@@ -216,7 +222,11 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 			auto LayerRecord = LayerArray.EnterElement().EnterRecord();
 			SerializeLandscapeTexture(LayerRecord.EnterField("Albedo"), Layer.AlbedoTexture);
 			SerializeLandscapeTexture(LayerRecord.EnterField("Normal"), Layer.NormalTexture);
-			LayerRecord << SA_VALUE("TileScale", Layer.TileScale);
+			// 기존 씬과 같은 반복 횟수를 저장해 이전 타일 크기를 복원한다.
+			float TileFrequency = ConvertLandscapeTileScale(Layer.TileScale);
+			LayerRecord << SA_VALUE("TileScale", TileFrequency);
+			if (Ar.IsLoading())
+				Layer.TileScale = ConvertLandscapeTileScale(TileFrequency);
 			if (auto NameSlot = LayerRecord.TryEnterField("Name", true))
 				*NameSlot << Layer.Name;
 		}
@@ -430,10 +440,6 @@ bool ALandscapeActor::CanPaintLayer(int32 LayerIndex) const
 	if (LayerIndex < 0 || LayerIndex >= MaxLayerCount)
 		return false;
 
-	const int32 SelectedMapIndex = LayerIndex / ChannelsPerWeightmap;
-	if (!SplatMaps[SelectedMapIndex] && !PaintedWeightmaps[SelectedMapIndex].Texture)
-		return false;
-
 	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
 	{
 		const UTexture2D* Source = SplatMaps[MapIndex];
@@ -463,8 +469,8 @@ bool ALandscapeActor::LoadPaintedWeightmapPixels(int32 MapIndex)
 	return true;
 }
 
-// 레이어들이 가중치를 교환할 수 있도록 맵 해상도를 맞춘다.
-bool ALandscapeActor::PreparePaintedWeightmaps()
+// 브러시에 필요한 맵을 메모리에 준비하고 해상도를 맞춘다.
+bool ALandscapeActor::PreparePaintedWeightmaps(int32 SelectedMapIndex)
 {
 	int32 Width = 0, Height = 0;
 	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
@@ -475,18 +481,21 @@ bool ALandscapeActor::PreparePaintedWeightmaps()
 		Height = FMath::Max(Height, PaintedWeightmaps[MapIndex].Height);
 	}
 
-	FPaintedWeightmap& BaseMap = PaintedWeightmaps[0];
-	if (BaseMap.Pixels.IsEmpty())
+	const bool bStartFromHeightmap = Width == 0;
+	if (bStartFromHeightmap)
 	{
-		// 첫 번째 맵이 없어도 셰이더의 기본 레이어 0을 브러시로 섞을 수 있어야 한다.
-		BaseMap.Width = Width;
-		BaseMap.Height = Height;
-		BaseMap.Pixels.SetNum(Width * Height * WeightmapPixelSize);
+		if (!HasHeightMap())
+			return false;
+
+		constexpr int32 MaxSize = D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION;
+		Width = FMath::Min(HeightMapWidth, MaxSize);
+		Height = FMath::Min(HeightMapHeight, MaxSize);
 	}
 	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
 	{
 		FPaintedWeightmap& Painted = PaintedWeightmaps[MapIndex];
-		if (Painted.Pixels.IsEmpty())
+		const bool bEmpty = Painted.Pixels.IsEmpty();
+		if (bEmpty && MapIndex != 0 && MapIndex != SelectedMapIndex)
 			continue;
 
 		const bool bResize = Painted.Width != Width || Painted.Height != Height;
@@ -494,8 +503,21 @@ bool ALandscapeActor::PreparePaintedWeightmaps()
 			continue;
 
 		const bool bNewTexture = !Painted.Texture;
-		TArray<uint8> Pixels = bResize ? ResampleWeightmapPixels(Painted.Pixels, Painted.Width, Painted.Height, Width, Height)
-		                               : std::move(Painted.Pixels);
+		TArray<uint8> Pixels;
+		if (bEmpty)
+		{
+			Pixels.SetNum(Width * Height * WeightmapPixelSize);
+			if (bStartFromHeightmap && MapIndex == 0)
+			{
+				// 기본 레이어도 픽셀에 기록해야 브러시 가장자리에서 GPU 보간이 자연스럽다.
+				for (int32 Offset = 0; Offset < Pixels.Num(); Offset += WeightmapPixelSize)
+					Pixels[Offset] = 255;
+			}
+		}
+		else if (bResize)
+			Pixels = ResampleWeightmapPixels(Painted.Pixels, Painted.Width, Painted.Height, Width, Height);
+		else
+			Pixels = std::move(Painted.Pixels);
 		if (!InitPaintedWeightmap(MapIndex, Width, Height, std::move(Pixels)))
 			return false;
 		if (bNewTexture)
@@ -508,11 +530,12 @@ bool ALandscapeActor::PreparePaintedWeightmaps()
 void ALandscapeActor::PaintLayer(int32 LayerIndex, const FVector2& StartUV, const FVector2& EndUV,
                                  const FVector2& WorldSize, float Radius, float WeightDelta)
 {
+	const int32 SelectedMapIndex = LayerIndex / ChannelsPerWeightmap;
 	if (!CanPaintLayer(LayerIndex) || WorldSize.X <= 0.f || WorldSize.Y <= 0.f || Radius <= 0.f || WeightDelta == 0.f ||
-	    !PreparePaintedWeightmaps())
+	    !PreparePaintedWeightmaps(SelectedMapIndex))
 		return;
 
-	const FPaintedWeightmap& SelectedMap = PaintedWeightmaps[LayerIndex / ChannelsPerWeightmap];
+	const FPaintedWeightmap& SelectedMap = PaintedWeightmaps[SelectedMapIndex];
 	const int32 Width = SelectedMap.Width;
 	const int32 Height = SelectedMap.Height;
 	uint8* MapPixels[WeightmapCount];
@@ -652,6 +675,7 @@ UMaterial* ALandscapeActor::GetOrCreateLandscapeMaterial()
 		LandscapeMaterial = NewObject<UMaterial>(this);
 		LandscapeMaterial->PSOType = EPSOType::Landscape;
 		LandscapeMaterial->SamplerState = ESamplerState::LinearWrap;
+		LandscapeMaterial->SpecularColor = FVector(0.05f, 0.05f, 0.05f);
 		UpdateLandscapeMaterialTextures(*LandscapeMaterial);
 	}
 	return LandscapeMaterial;
@@ -675,7 +699,7 @@ FLandscapeMaterialConstants ALandscapeActor::BuildMaterialConstants() const
 	for (int32 LayerIndex = 0; LayerIndex < MaxLayerCount; ++LayerIndex)
 	{
 		Constants.LayerTileScales[LayerIndex / ChannelsPerWeightmap][LayerIndex % ChannelsPerWeightmap] =
-		    Layers[LayerIndex].TileScale;
+		    ConvertLandscapeTileScale(Layers[LayerIndex].TileScale);
 	}
 	return Constants;
 }

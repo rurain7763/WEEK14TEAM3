@@ -2125,11 +2125,7 @@ namespace
 		DrawPropertyGridLabel(Label.c_str());
 		ImGui::TableSetColumnIndex(1);
 
-		UTexture2D* Texture = nullptr;
-		if (ImGui::Button("Import PNG..."))
-			Texture = FEditorFileUtils::ImportSplatMap();
-		if (ImGui::Button("Create Default"))
-			Texture = FEditorFileUtils::CreateDefaultSplatMap();
+		UTexture2D* Texture = ImGui::Button("Import PNG...") ? FEditorFileUtils::ImportSplatMap() : nullptr;
 		if (Texture)
 			Landscape.SetSplatMap(MapIndex, Texture);
 
@@ -2205,13 +2201,7 @@ namespace
 			ImGui::EndCombo();
 		}
 		if (!Landscape.CanPaintLayer(Paint.LayerIndex))
-		{
-			const int32 MapIndex = Paint.LayerIndex / ALandscapeActor::ChannelsPerWeightmap;
-			if (!Landscape.GetSplatMap(MapIndex))
-				ImGui::TextWrapped("Assign an RGBA8 texture to Splat Map %d.", MapIndex + 1);
-			else
-				ImGui::TextWrapped("Paint requires RGBA8 textures in all assigned Splat Maps.");
-		}
+			ImGui::TextWrapped("Paint requires RGBA8 textures in all assigned Splat Maps.");
 
 		ImGui::TableNextRow();
 		ImGui::TableSetColumnIndex(0);
@@ -2285,11 +2275,13 @@ namespace
 				ImGui::TableSetColumnIndex(1);
 				ImGui::SetNextItemWidth(-1.0f);
 				float TileScale = Layer.TileScale;
-				if (ImGui::DragFloat("##TileScale", &TileScale, 0.001f, 0.f, 0.f, "%.4f"))
+				if (ImGui::DragFloat("##TileScale", &TileScale, 0.02f, 0.f, 0.f, "%.3f"))
 				{
 					Landscape.SetLayerTileScale(LayerIndex, TileScale);
 					bChanged = true;
 				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("1.0 = 10 m per tile. Larger values make larger tiles.");
 
 				--GStructIndentLevel;
 			}

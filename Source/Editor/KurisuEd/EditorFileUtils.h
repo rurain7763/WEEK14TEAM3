@@ -18,7 +18,6 @@ public:
 	static void ImportFbx(EFbxImportMode Mode);
 	static std::filesystem::path OpenPngFileDialog(const wchar_t* Title);
 	static UTexture2D* ImportSplatMap();
-	static UTexture2D* CreateDefaultSplatMap();
 	static void ExportSplatMap(FImageData Image, int32 MapIndex);
 
 	static FString CurrentScenePath;
