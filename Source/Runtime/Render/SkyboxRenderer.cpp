@@ -79,15 +79,18 @@ bool FSkyboxRenderer::Init(const FString& PanoramaPath)
 	return true;
 }
 
-void FSkyboxRenderer::OnRender(const FMatrix& ViewProjection, const FVector& CameraPosition)
+// 카메라 회전과 투영을 사용해 스카이박스를 그린다.
+void FSkyboxRenderer::OnRender(const FMatrix& ViewMatrix, const FMatrix& ProjectionMatrix)
 {
 	if (!IsValid())
 		return;
 
+	// 큰 월드 좌표에서 시선 방향의 정밀도가 떨어지지 않도록 이동 성분을 먼저 뺀다.
+	FMatrix RotationView = ViewMatrix;
+	RotationView.SetOrigin(FVector(0.0f, 0.0f, 0.0f));
+
 	FSkyboxConstants Constants;
-	// 업로드할 때 전치한다. HLSL은 mul(벡터, 행렬) 규약을 쓴다 (Renderer.cpp와 동일).
-	Constants.InverseViewProjection = ViewProjection.Inverse();
-	Constants.CameraPosition = CameraPosition;
+	Constants.InverseRotationViewProjection = (RotationView * ProjectionMatrix).Inverse();
 	Constants.DecodeSRGB = bDecodeSRGBInShader ? 1.0f : 0.0f;
 
 	RenderCommand::BindPipelineState(PipelineState);

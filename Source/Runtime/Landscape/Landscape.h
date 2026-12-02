@@ -83,7 +83,7 @@ struct FLandscapeLayer
 	FString Name;
 	UTexture2D* AlbedoTexture = nullptr;
 	UTexture2D* NormalTexture = nullptr;
-	float TileScale = 0.05f;
+	float TileScale = 1.0f;
 };
 
 struct FLandscapeSurface
@@ -186,7 +186,8 @@ public:
 
 	inline bool HasHeightMap() const
 	{
-		return HeightMapWidth != 0 && HeightMapHeight != 0;
+		return HeightMapWidth > 0 && HeightMapHeight > 0 &&
+		       static_cast<int64>(HeightMapWidth) * HeightMapHeight == HeightMap.Num();
 	}
 
 	float GetScaledHeightAtLocation(const FVector& WorldLocation) const;
@@ -235,12 +236,11 @@ private:
 	void ApplyHeightMap(TArray<uint16>&& Samples, int32 Width, int32 Height);
 	void SerializePaintedWeightmaps(FStructuredArchive::FRecord Record);
 	bool LoadPaintedWeightmapPixels(int32 MapIndex);
-	bool PreparePaintedWeightmaps();
+	bool PreparePaintedWeightmaps(int32 SelectedMapIndex);
 	bool InitPaintedWeightmap(int32 MapIndex, int32 Width, int32 Height, TArray<uint8> Pixels);
 	void Build();
 	void RegisterAllLandscapes();
 	void EnsureHeightMapTexture();
-	void LoadDefaultLayerTexturesIfAvailable();
 	void UpdateLandscapeMaterialTextures(UMaterial& Material) const;
 
 private:
@@ -262,6 +262,7 @@ private:
 	UPROPERTY()
 	int32 HeightMapHeight = 0;
 
+	FString HeightMapPngPath;
 	TArray<uint16> HeightMap;
 	TArray<ULandscapeComponent*> LandscapeComponents;
 	TUniquePtr<FTexture2D> HeightMapTexture;

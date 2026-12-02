@@ -5,6 +5,7 @@
 #include "Asset/AssetManager.h"
 #include "Asset/AssetUtils.h"
 #include "Collision/Ray.h"
+#include "Core/EngineLog.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Misc/ScopeExit.h"
 #include "Engine/World.h"
@@ -26,6 +27,36 @@ namespace
 {
 	constexpr int32 TestRawSize = 257;
 	constexpr int32 WeightmapPixelSize = 4;
+
+	// 프로젝트 PNG를 재사용하고 외부 PNG는 복사해서 콘텐츠 기준 경로를 반환한다.
+	FString StoreHeightMapPngInContent(const std::filesystem::path& Source)
+	{
+		const auto ContentDir = FPaths::ProjectContentDir();
+		std::error_code Error;
+		const auto Relative = std::filesystem::relative(Source, ContentDir, Error);
+		if (!Error && !Relative.empty() && *Relative.begin() != "..")
+			return FPaths::ToUtf8(Relative);
+
+		const std::filesystem::path Directory = "Landscape";
+		std::filesystem::create_directories(ContentDir / Directory, Error);
+		if (Error)
+			return {};
+
+		auto Destination = Directory / Source.filename();
+		for (int32 Suffix = 1; std::filesystem::exists(ContentDir / Destination, Error); ++Suffix)
+		{
+			Destination = Directory / (Source.stem().wstring() + L"_" + std::to_wstring(Suffix) + L".png");
+		}
+		if (Error || !std::filesystem::copy_file(Source, ContentDir / Destination, std::filesystem::copy_options::none, Error))
+			return {};
+		return FPaths::ToUtf8(Destination);
+	}
+
+	// 타일 크기 배수와 월드 단위당 반복 횟수 사이를 변환한다.
+	float ConvertLandscapeTileScale(float Value)
+	{
+		return Value == 0.0f ? 0.0f : FLandscapeMaterialConstants::DefaultTileFrequency / Value;
+	}
 
 	// 픽셀 바이트를 JSON 숫자 배열보다 작은 Base64 문자열로 바꾼다.
 	FString EncodeWeightmapPixels(const TArray<uint8>& Pixels)
@@ -174,19 +205,45 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 
 	Super::Serialize(Record);
 
-	if (auto HeightMapSlot = Record.TryEnterField("HeightMap", true))
+	const bool bDuplicate = Ar.HasAnyPortFlags(EPropertyPortFlags::PPF_Duplicate);
+	if (auto PngSlot = Record.TryEnterField("HeightMapPng", bDuplicate || !HeightMapPngPath.empty()))
+		*PngSlot << HeightMapPngPath;
+
+	if (bDuplicate)
 	{
-		int32 HeightMapNum = HeightMap.Num();
-
-		auto HeightMapRecord = HeightMapSlot->EnterArray(HeightMapNum);
+		// 복제는 PNG를 다시 열지 않아도 현재 메모리의 샘플을 그대로 쓸 수 있다.
+		int32 SampleCount = HeightMap.Num();
+		Record << SA_VALUE("HeightMapSampleCount", SampleCount);
 		if (Ar.IsLoading())
+			HeightMap.SetNum(SampleCount);
+		if (SampleCount > 0)
+			Record.EnterField("HeightMapSamples").Serialize(HeightMap.GetData(), static_cast<uint64>(SampleCount) * sizeof(uint16));
+	}
+	else if (Ar.IsLoading() && !HeightMapPngPath.empty())
+	{
+		const auto Path = FPaths::ProjectContentDir() / FPaths::FromUtf8(HeightMapPngPath);
+		int32 Width = 0, Height = 0;
+		TArray<uint16> Samples = ImageLoader::LoadGrayscale16Png(Path, Width, Height);
+		// 저장된 컴포넌트는 임포트 당시의 해상도를 기준으로 샘플을 읽는다.
+		if (!Samples.IsEmpty() && Width == HeightMapWidth && Height == HeightMapHeight)
+			HeightMap = std::move(Samples);
+		else
+			KRS_LOG(Warning, "Cannot load landscape heightmap '{}': missing PNG or changed dimensions", HeightMapPngPath);
+	}
+	else if (HeightMapPngPath.empty())
+	{
+		if (auto RawSlot = Record.TryEnterField("HeightMapRawSamples", !HeightMap.IsEmpty()))
 		{
-			HeightMap.SetNum(HeightMapNum);
+			int32 SampleCount = HeightMap.Num();
+			auto Samples = RawSlot->EnterArray(SampleCount);
+			if (Ar.IsLoading())
+				HeightMap.SetNum(SampleCount);
+			for (int32 Index = 0; Index < SampleCount; ++Index)
+				Samples << HeightMap[Index];
 		}
-
-		for (int32 i = 0; i < HeightMapNum; i++)
+		else if (Ar.IsLoading() && HeightMapWidth > 0 && HeightMapHeight > 0)
 		{
-			HeightMapRecord << HeightMap[i];
+			KRS_LOG(Warning, "Landscape '{}' has no heightmap reference. Reimport the heightmap.", GetName());
 		}
 	}
 
@@ -216,7 +273,11 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 			auto LayerRecord = LayerArray.EnterElement().EnterRecord();
 			SerializeLandscapeTexture(LayerRecord.EnterField("Albedo"), Layer.AlbedoTexture);
 			SerializeLandscapeTexture(LayerRecord.EnterField("Normal"), Layer.NormalTexture);
-			LayerRecord << SA_VALUE("TileScale", Layer.TileScale);
+			// 기존 씬과 같은 반복 횟수를 저장해 이전 타일 크기를 복원한다.
+			float TileFrequency = ConvertLandscapeTileScale(Layer.TileScale);
+			LayerRecord << SA_VALUE("TileScale", TileFrequency);
+			if (Ar.IsLoading())
+				Layer.TileScale = ConvertLandscapeTileScale(TileFrequency);
 			if (auto NameSlot = LayerRecord.TryEnterField("Name", true))
 				*NameSlot << Layer.Name;
 		}
@@ -277,6 +338,7 @@ bool ALandscapeActor::Import(const std::filesystem::path& InHeightMapPath)
 	if (!File.read(reinterpret_cast<char*>(Samples.GetData()), ByteCount))
 		return false;
 
+	HeightMapPngPath.clear();
 	ApplyHeightMap(std::move(Samples), TestRawSize, TestRawSize);
 	return true;
 }
@@ -290,6 +352,11 @@ bool ALandscapeActor::ImportHeightMapPng(const std::filesystem::path& InHeightMa
 	    (Width - 1) % ComponentSizeQuads != 0 || (Height - 1) % ComponentSizeQuads != 0)
 		return false;
 
+	FString PngPath = StoreHeightMapPngInContent(InHeightMapPath);
+	if (PngPath.empty())
+		return false;
+
+	HeightMapPngPath = std::move(PngPath);
 	ApplyHeightMap(std::move(Samples), Width, Height);
 	return true;
 }
@@ -315,7 +382,6 @@ void ALandscapeActor::ApplyHeightMap(TArray<uint16>&& Samples, int32 Width, int3
 	HeightMapHeight = Height;
 	HeightMapTexture.reset();
 
-	LoadDefaultLayerTexturesIfAvailable();
 	SyncLandscapeMaterial();
 	Build();
 	RegisterAllLandscapes();
@@ -431,10 +497,6 @@ bool ALandscapeActor::CanPaintLayer(int32 LayerIndex) const
 	if (LayerIndex < 0 || LayerIndex >= MaxLayerCount)
 		return false;
 
-	const int32 SelectedMapIndex = LayerIndex / ChannelsPerWeightmap;
-	if (!SplatMaps[SelectedMapIndex] && !PaintedWeightmaps[SelectedMapIndex].Texture)
-		return false;
-
 	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
 	{
 		const UTexture2D* Source = SplatMaps[MapIndex];
@@ -464,8 +526,8 @@ bool ALandscapeActor::LoadPaintedWeightmapPixels(int32 MapIndex)
 	return true;
 }
 
-// 레이어들이 가중치를 교환할 수 있도록 맵 해상도를 맞춘다.
-bool ALandscapeActor::PreparePaintedWeightmaps()
+// 브러시에 필요한 맵을 메모리에 준비하고 해상도를 맞춘다.
+bool ALandscapeActor::PreparePaintedWeightmaps(int32 SelectedMapIndex)
 {
 	int32 Width = 0, Height = 0;
 	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
@@ -476,18 +538,21 @@ bool ALandscapeActor::PreparePaintedWeightmaps()
 		Height = FMath::Max(Height, PaintedWeightmaps[MapIndex].Height);
 	}
 
-	FPaintedWeightmap& BaseMap = PaintedWeightmaps[0];
-	if (BaseMap.Pixels.IsEmpty())
+	const bool bStartFromHeightmap = Width == 0;
+	if (bStartFromHeightmap)
 	{
-		// 첫 번째 맵이 없어도 셰이더의 기본 레이어 0을 브러시로 섞을 수 있어야 한다.
-		BaseMap.Width = Width;
-		BaseMap.Height = Height;
-		BaseMap.Pixels.SetNum(Width * Height * WeightmapPixelSize);
+		if (!HasHeightMap())
+			return false;
+
+		constexpr int32 MaxSize = D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION;
+		Width = FMath::Min(HeightMapWidth, MaxSize);
+		Height = FMath::Min(HeightMapHeight, MaxSize);
 	}
 	for (int32 MapIndex = 0; MapIndex < WeightmapCount; ++MapIndex)
 	{
 		FPaintedWeightmap& Painted = PaintedWeightmaps[MapIndex];
-		if (Painted.Pixels.IsEmpty())
+		const bool bEmpty = Painted.Pixels.IsEmpty();
+		if (bEmpty && MapIndex != 0 && MapIndex != SelectedMapIndex)
 			continue;
 
 		const bool bResize = Painted.Width != Width || Painted.Height != Height;
@@ -495,8 +560,21 @@ bool ALandscapeActor::PreparePaintedWeightmaps()
 			continue;
 
 		const bool bNewTexture = !Painted.Texture;
-		TArray<uint8> Pixels = bResize ? ResampleWeightmapPixels(Painted.Pixels, Painted.Width, Painted.Height, Width, Height)
-		                               : std::move(Painted.Pixels);
+		TArray<uint8> Pixels;
+		if (bEmpty)
+		{
+			Pixels.SetNum(Width * Height * WeightmapPixelSize);
+			if (bStartFromHeightmap && MapIndex == 0)
+			{
+				// 기본 레이어도 픽셀에 기록해야 브러시 가장자리에서 GPU 보간이 자연스럽다.
+				for (int32 Offset = 0; Offset < Pixels.Num(); Offset += WeightmapPixelSize)
+					Pixels[Offset] = 255;
+			}
+		}
+		else if (bResize)
+			Pixels = ResampleWeightmapPixels(Painted.Pixels, Painted.Width, Painted.Height, Width, Height);
+		else
+			Pixels = std::move(Painted.Pixels);
 		if (!InitPaintedWeightmap(MapIndex, Width, Height, std::move(Pixels)))
 			return false;
 		if (bNewTexture)
@@ -509,11 +587,12 @@ bool ALandscapeActor::PreparePaintedWeightmaps()
 void ALandscapeActor::PaintLayer(int32 LayerIndex, const FVector2& StartUV, const FVector2& EndUV,
                                  const FVector2& WorldSize, float Radius, float WeightDelta)
 {
+	const int32 SelectedMapIndex = LayerIndex / ChannelsPerWeightmap;
 	if (!CanPaintLayer(LayerIndex) || WorldSize.X <= 0.f || WorldSize.Y <= 0.f || Radius <= 0.f || WeightDelta == 0.f ||
-	    !PreparePaintedWeightmaps())
+	    !PreparePaintedWeightmaps(SelectedMapIndex))
 		return;
 
-	const FPaintedWeightmap& SelectedMap = PaintedWeightmaps[LayerIndex / ChannelsPerWeightmap];
+	const FPaintedWeightmap& SelectedMap = PaintedWeightmaps[SelectedMapIndex];
 	const int32 Width = SelectedMap.Width;
 	const int32 Height = SelectedMap.Height;
 	uint8* MapPixels[WeightmapCount];
@@ -653,6 +732,7 @@ UMaterial* ALandscapeActor::GetOrCreateLandscapeMaterial()
 		LandscapeMaterial = NewObject<UMaterial>(this);
 		LandscapeMaterial->PSOType = EPSOType::Landscape;
 		LandscapeMaterial->SamplerState = ESamplerState::LinearWrap;
+		LandscapeMaterial->SpecularColor = FVector(0.05f, 0.05f, 0.05f);
 		UpdateLandscapeMaterialTextures(*LandscapeMaterial);
 	}
 	return LandscapeMaterial;
@@ -676,7 +756,7 @@ FLandscapeMaterialConstants ALandscapeActor::BuildMaterialConstants() const
 	for (int32 LayerIndex = 0; LayerIndex < MaxLayerCount; ++LayerIndex)
 	{
 		Constants.LayerTileScales[LayerIndex / ChannelsPerWeightmap][LayerIndex % ChannelsPerWeightmap] =
-		    Layers[LayerIndex].TileScale;
+		    ConvertLandscapeTileScale(Layers[LayerIndex].TileScale);
 	}
 	return Constants;
 }
@@ -716,45 +796,11 @@ void ALandscapeActor::SyncLandscapeMaterial()
 	}
 }
 
-// Content/Landscape 폴더에서 미지정 레이어의 기본 알베도와 노멀 텍스처를 불러온다.
-void ALandscapeActor::LoadDefaultLayerTexturesIfAvailable()
-{
-	auto TryLoadIfPresent = [](const char* RelativePath) -> UTexture2D*
-	{
-		std::error_code ErrorCode;
-		if (!std::filesystem::exists(FPaths::ProjectContentDir() / RelativePath, ErrorCode))
-		{
-			return nullptr;
-		}
-		return UAssetManager::Get().LoadTexture(RelativePath);
-	};
-
-	struct FDefaultLayerPaths
-	{
-		const char* Albedo;
-		const char* Normal;
-	};
-	constexpr FDefaultLayerPaths DefaultLayerPaths[] = {
-	    {"Landscape/Layer0_Grass.png", "Landscape/Layer0_Grass_Normal.png"},
-	    {"Landscape/Layer1_Dirt.png", "Landscape/Layer1_Dirt_Normal.png"},
-	    {"Landscape/Layer2_Rock.png", "Landscape/Layer2_Rock_Normal.png"},
-	    {"Landscape/Layer3_Sand.png", "Landscape/Layer3_Sand_Normal.png"},
-	};
-	for (int32 i = 0; i < ChannelsPerWeightmap; ++i)
-	{
-		if (!Layers[i].AlbedoTexture)
-		{
-			Layers[i].AlbedoTexture = TryLoadIfPresent(DefaultLayerPaths[i].Albedo);
-		}
-		if (!Layers[i].NormalTexture)
-		{
-			Layers[i].NormalTexture = TryLoadIfPresent(DefaultLayerPaths[i].Normal);
-		}
-	}
-}
-
 bool ALandscapeActor::TryGetSurfaceAtLocation(const FVector& WorldLocation, FLandscapeSurface& OutSurface) const
 {
+	if (!HasHeightMap())
+		return false;
+
 	FVector ActorLocation = GetActorLocation();
 	FVector2 Size = GetLandscapeSize();
 
@@ -1017,13 +1063,8 @@ bool ULandscapeHeightfieldCollisionComponent::ShouldCreatePhysicsState() const
 		return false;
 	}
 
-	AActor* Owner = GetOwner();
-	if (!Owner || !Owner->IsA<ALandscapeActor>())
-	{
-		return false;
-	}
-
-	return true;
+	const ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
+	return Landscape && Landscape->HasHeightMap();
 }
 
 bool ULandscapeHeightfieldCollisionComponent::OnCreatePhysicsState()

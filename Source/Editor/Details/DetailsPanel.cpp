@@ -2125,11 +2125,7 @@ namespace
 		DrawPropertyGridLabel(Label.c_str());
 		ImGui::TableSetColumnIndex(1);
 
-		UTexture2D* Texture = nullptr;
-		if (ImGui::Button("Import PNG..."))
-			Texture = FEditorFileUtils::ImportSplatMap();
-		if (ImGui::Button("Create Default"))
-			Texture = FEditorFileUtils::CreateDefaultSplatMap();
+		UTexture2D* Texture = ImGui::Button("Import PNG...") ? FEditorFileUtils::ImportSplatMap() : nullptr;
 		if (Texture)
 			Landscape.SetSplatMap(MapIndex, Texture);
 
@@ -2144,6 +2140,25 @@ namespace
 		                                      [&Landscape, MapIndex](UTexture2D* Picked) { Landscape.SetSplatMap(MapIndex, Picked); });
 		ImGui::PopID();
 		return Texture != nullptr || bPicked;
+	}
+
+	// Albedo와 같은 폴더에서 파일명에 _Normal이 붙은 텍스처를 불러온다.
+	UTexture2D* LoadLandscapeLayerNormal(const UTexture2D* Albedo)
+	{
+		if (!Albedo)
+			return nullptr;
+
+		const auto AlbedoPath = FPaths::FromUtf8(FAssetUtils::ResolveAssetFilePath(Albedo->GetPath()));
+		if (!AlbedoPath.has_extension())
+			return nullptr;
+
+		const auto NormalPath = AlbedoPath.parent_path() /
+		                        (AlbedoPath.stem().wstring() + L"_Normal" + AlbedoPath.extension().wstring());
+		std::error_code Error;
+		if (!std::filesystem::is_regular_file(NormalPath, Error))
+			return nullptr;
+
+		return UAssetManager::Get().LoadTexture(FAssetUtils::GetAssetKey(FPaths::ToUtf8(NormalPath)));
 	}
 
 	// 이름으로 가중치를 미리 볼 레이어를 고르거나 미리보기를 끈다.
@@ -2205,13 +2220,7 @@ namespace
 			ImGui::EndCombo();
 		}
 		if (!Landscape.CanPaintLayer(Paint.LayerIndex))
-		{
-			const int32 MapIndex = Paint.LayerIndex / ALandscapeActor::ChannelsPerWeightmap;
-			if (!Landscape.GetSplatMap(MapIndex))
-				ImGui::TextWrapped("Assign an RGBA8 texture to Splat Map %d.", MapIndex + 1);
-			else
-				ImGui::TextWrapped("Paint requires RGBA8 textures in all assigned Splat Maps.");
-		}
+			ImGui::TextWrapped("Paint requires RGBA8 textures in all assigned Splat Maps.");
 
 		ImGui::TableNextRow();
 		ImGui::TableSetColumnIndex(0);
@@ -2267,7 +2276,11 @@ namespace
 				ImGui::TableSetColumnIndex(1);
 				ImGui::PushID("Albedo");
 				bChanged |= DrawTexturePicker(Layer.AlbedoTexture, "##Texture",
-				                              [&Landscape, LayerIndex](UTexture2D* Picked) { Landscape.SetLayerAlbedo(LayerIndex, Picked); });
+				                              [&Landscape, LayerIndex](UTexture2D* Picked) {
+					                              Landscape.SetLayerAlbedo(LayerIndex, Picked);
+					                              if (UTexture2D* Normal = LoadLandscapeLayerNormal(Picked))
+						                              Landscape.SetLayerNormal(LayerIndex, Normal);
+				                              });
 				ImGui::PopID();
 
 				ImGui::TableNextRow();
@@ -2285,11 +2298,13 @@ namespace
 				ImGui::TableSetColumnIndex(1);
 				ImGui::SetNextItemWidth(-1.0f);
 				float TileScale = Layer.TileScale;
-				if (ImGui::DragFloat("##TileScale", &TileScale, 0.001f, 0.f, 0.f, "%.4f"))
+				if (ImGui::DragFloat("##TileScale", &TileScale, 0.02f, 0.f, 0.f, "%.3f"))
 				{
 					Landscape.SetLayerTileScale(LayerIndex, TileScale);
 					bChanged = true;
 				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("1.0 = 10 m per tile. Larger values make larger tiles.");
 
 				--GStructIndentLevel;
 			}
@@ -4533,7 +4548,7 @@ void FDetailsPanel::OnRender()
 				{
 					SelectComponent(PreviousSelection);
 					if (bImportPng)
-						MessageBoxW(GetActiveWindow(), L"Could not import the selected PNG. Use a PNG sized (64 * N + 1) x (64 * M + 1).", L"Import Heightmap PNG", MB_OK | MB_ICONERROR);
+						MessageBoxW(GetActiveWindow(), L"Could not import the selected PNG. Check its size ((64 * N + 1) x (64 * M + 1)) and make sure the file can be added to project content.", L"Import Heightmap PNG", MB_OK | MB_ICONERROR);
 					else
 						KRS_LOG(Warning, "Cannot import landscape test RAW: missing file or unexpected size");
 				}

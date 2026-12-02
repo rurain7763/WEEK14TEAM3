@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Math/EngineMath.h"
 #include "Math/Matrix.h"
 #include "Math/Vector4.h"
 
@@ -56,11 +57,13 @@ struct FLandscapeMaterialConstants
 	static constexpr int32 AlbedoOffset = WeightmapCount;
 	static constexpr int32 NormalOffset = AlbedoOffset + LayerCount;
 	static constexpr int32 TextureCount = NormalOffset + LayerCount;
+	static constexpr float DefaultTileFrequency = 1.0f / (10.0f * MetersToWorld);
 
 	FVector4 BaseColor = FVector4(1.0f, 1.0f, 1.0f, 1.0f);
 	FVector4 SpecularColorShininess = FVector4(1.0f, 1.0f, 1.0f, 32.0f);
 	FVector4 LayerTileScales[WeightmapCount] = {
-		FVector4(0.05f, 0.05f, 0.05f, 0.05f), FVector4(0.05f, 0.05f, 0.05f, 0.05f)};
+		FVector4(DefaultTileFrequency, DefaultTileFrequency, DefaultTileFrequency, DefaultTileFrequency),
+		FVector4(DefaultTileFrequency, DefaultTileFrequency, DefaultTileFrequency, DefaultTileFrequency)};
 	FVector4 LayerNormalEncodings[WeightmapCount]{};
 	uint32 WeightmapValidMask = 0;
 	uint32 AlbedoValidMask = 0;

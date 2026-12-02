@@ -6,11 +6,11 @@
 
 cbuffer SkyboxConstants : register(b0)
 {
-    matrix InverseViewProjection;
-    float3 CameraPosition;
+    matrix InverseRotationViewProjection;
     // 1이면 셰이더에서 sRGB -> 선형 변환. (8bit/BC UNORM 텍스처)
     // _SRGB 포맷은 하드웨어가 샘플링할 때 이미 디코딩하고, float(.hdr) 포맷은 원래 선형이라 0이다.
     float  DecodeSRGB;
+    float3 Padding;
 };
 
 Texture2D    PanoramaTexture : register(t0);
@@ -40,13 +40,11 @@ PSInput mainVS(uint VertexID : SV_VertexID)
 
 float4 mainPS(PSInput Input) : SV_TARGET
 {
-    // 화면 좌표 -> 원평면 위의 월드 좌표 -> 카메라가 그쪽을 보는 방향
     float2 NDC = Input.UV * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f);
 
-    float4 FarPoint = mul(float4(NDC, 1.0f, 1.0f), InverseViewProjection);
-    FarPoint /= FarPoint.w;                       // 원근 나눗셈. 빼먹으면 화면 가장자리가 틀어진다
-
-    float3 Direction = normalize(FarPoint.xyz - CameraPosition);
+    float4 NearPoint = mul(float4(NDC, 0.0f, 1.0f), InverseRotationViewProjection);
+    // 카메라가 원점이고 w가 양수라 원근 나눗셈은 벡터의 길이만 바꾼다.
+    float3 Direction = normalize(NearPoint.xyz);
 
     // 방향 -> 등장방형 UV
     // 엔진 좌표계는 Z-up / X-forward / Y-right (언리얼 규약).

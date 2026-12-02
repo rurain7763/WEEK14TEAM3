@@ -2,6 +2,7 @@
 #include "Editor/KurisuEd/EditorFileUtils.h"
 
 #include "Asset/AssetManager.h"
+#include "Asset/AssetUtils.h"
 #include "Core/EngineLog.h"
 #include <commdlg.h>
 #include <wincodec.h>
@@ -65,14 +66,14 @@ namespace
 	}
 
 	// 인코딩이 완료된 뒤에만 최종 이름으로 옮긴다.
-	bool SaveSplatMapPng(const fs::path& Destination, UINT Width, UINT Height, BYTE* BgraPixels, bool bReplace)
+	bool SaveSplatMapPng(const fs::path& Destination, UINT Width, UINT Height, BYTE* BgraPixels)
 	{
 		wchar_t TempPath[MAX_PATH] = {};
 		if (!GetTempFileNameW(Destination.parent_path().c_str(), L"smp", 0, TempPath))
 			return false;
 
 		const bool bSaved = WriteSplatMapPng(TempPath, Width, Height, BgraPixels) &&
-		                    MoveFileExW(TempPath, Destination.c_str(), bReplace ? MOVEFILE_REPLACE_EXISTING : 0);
+		                    MoveFileExW(TempPath, Destination.c_str(), MOVEFILE_REPLACE_EXISTING);
 		if (!bSaved)
 			DeleteFileW(TempPath);
 		return bSaved;
@@ -111,7 +112,7 @@ std::filesystem::path FEditorFileUtils::OpenPngFileDialog(const wchar_t* Title)
 	return GetOpenFileNameW(&Dialog) ? fs::path(FilePath) : fs::path{};
 }
 
-// 외부 PNG를 Content에 복사하고 SplatMap 텍스처 에셋으로 불러온다.
+// 프로젝트 PNG를 재사용하고 외부 PNG는 Content에 복사해 불러온다.
 UTexture2D* FEditorFileUtils::ImportSplatMap()
 {
 	const fs::path Source = OpenPngFileDialog(L"Import Splat Map");
@@ -120,24 +121,20 @@ UTexture2D* FEditorFileUtils::ImportSplatMap()
 	if (_wcsicmp(Source.extension().c_str(), L".png") != 0)
 		return LoadSavedSplatMap({}, false);
 
+	const FString AssetKey = FAssetUtils::GetAssetKey(FPaths::ToUtf8(Source));
+	if (!AssetKey.empty() && !FPaths::FromUtf8(AssetKey).is_absolute() && !AssetKey.starts_with(FPaths::EngineContentPrefix))
+	{
+		if (UTexture2D* Texture = UAssetManager::Get().LoadTexture(AssetKey))
+			return Texture;
+		MessageBoxW(GetActiveWindow(), L"Could not load the selected Splat Map PNG.", L"Splat Map", MB_OK | MB_ICONERROR);
+		return nullptr;
+	}
+
 	const fs::path RelativePath = GetNewSplatMapPath(Source.stem());
 	std::error_code Error;
 	const bool bCopied = !RelativePath.empty() &&
 	    fs::copy_file(Source, FPaths::ProjectContentDir() / RelativePath, fs::copy_options::none, Error);
 	return LoadSavedSplatMap(bCopied ? RelativePath : fs::path{}, bCopied);
-}
-
-// 기본 SplatMap PNG를 만들고 프로젝트 텍스처 에셋으로 불러온다.
-UTexture2D* FEditorFileUtils::CreateDefaultSplatMap()
-{
-	const fs::path RelativePath = GetNewSplatMapPath(L"DefaultSplatMap");
-	if (RelativePath.empty())
-		return LoadSavedSplatMap({}, false);
-
-	const fs::path Destination = FPaths::ProjectContentDir() / RelativePath;
-	BYTE Pixel[] = {0, 0, 255, 0};
-	const bool bSaved = SaveSplatMapPng(Destination, 1, 1, Pixel, false);
-	return LoadSavedSplatMap(bSaved ? RelativePath : fs::path{}, bSaved);
 }
 
 // 사용자가 고른 곳에 현재 SplatMap의 RGBA 가중치를 PNG로 내보낸다.
@@ -171,7 +168,7 @@ void FEditorFileUtils::ExportSplatMap(FImageData Image, int32 MapIndex)
 	for (int32 Offset = 0; Offset < Image.Pixels.Num(); Offset += 4)
 		std::swap(Image.Pixels[Offset], Image.Pixels[Offset + 2]);
 	if (_wcsicmp(Destination.extension().c_str(), L".png") != 0 ||
-	    !SaveSplatMapPng(Destination, Image.Width, Image.Height, Image.Pixels.GetData(), true))
+	    !SaveSplatMapPng(Destination, Image.Width, Image.Height, Image.Pixels.GetData()))
 		MessageBoxW(Owner, L"Could not save the Splat Map PNG.", L"Export Splat Map", MB_OK | MB_ICONERROR);
 }
 
