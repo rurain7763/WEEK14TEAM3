@@ -76,7 +76,6 @@ FGameSettings FGameSettings::Load(const FString& Path)
 	Settings.Height = GetUInt("Window", "ResolutionSizeY", Settings.Height, true);
 	Settings.bBorderless = Config.GetBool("Window", "Borderless", Settings.bBorderless);
 	Settings.bVSync = Config.GetBool("Window", "VSync", Settings.bVSync);
-	Settings.LoadingScreenImage = Config.GetString("LoadingScreen", "ImagePath", Settings.LoadingScreenImage);
 
 	FSceneRenderOptions& Options = Settings.RenderOptions;
 	Options.LightingModel = ParseLightingModel(Config.GetString("Rendering", "LightingModel", ""), Options.LightingModel);

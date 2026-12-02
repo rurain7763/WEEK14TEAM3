@@ -239,11 +239,13 @@ void FWindow::Destroy()
 	hWnd = nullptr;
 }
 
-void FWindow::ProcessMessage(bool& bIsRunning)
+void FWindow::ProcessMessage(bool& bIsRunning, const std::function<bool(const MSG&)>& ConsumeMessage)
 {
 	MSG msg;
 	while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))
 	{
+		if (msg.message != WM_QUIT && ConsumeMessage && ConsumeMessage(msg))
+			continue;
 		TranslateMessage(&msg);
 		DispatchMessage(&msg);
 		if (msg.message == WM_QUIT)

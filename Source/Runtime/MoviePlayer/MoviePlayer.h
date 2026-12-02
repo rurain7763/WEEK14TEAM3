@@ -2,38 +2,45 @@
 
 #include "Core/Delegate/Delegate.h"
 #include "Core/EngineString.h"
+#include "UI/UserWidget.h"
 
 struct FWorldContext;
 class FEngineLoop;
 class FUIRenderer;
-class UFont;
-class UTexture2D;
 class UWorld;
 
 struct FLoadingScreenAttributes
 {
-	FString ImagePath;
+	// Transfers ownership of a widget that is independent of the world and viewport.
+	TUniquePtr<UUserWidget> WidgetLoadingScreen;
+	bool bWaitForManualStop = false;
 };
 
 class FDefaultGameMoviePlayer
 {
 public:
+	FDefaultGameMoviePlayer();
 	~FDefaultGameMoviePlayer();
 	void Initialize(FEngineLoop& InEngineLoop, FUIRenderer& InUIRenderer);
 	void Shutdown();
-	void SetupLoadingScreen(const FLoadingScreenAttributes& InLoadingScreenAttributes);
+	void SetupLoadingScreen(FLoadingScreenAttributes InLoadingScreenAttributes);
+	bool IsLoadingFinished() const { return LoadingIsDone; }
 
 private:
 	void OnPreLoadMap(const FWorldContext& Context, const FString& LevelName);
 	void OnPostLoadMap(UWorld* LoadedWorld);
-	void PlayMovie(const FString& LevelName);
+	bool PlayMovie();
+	void WaitForMovieToFinish();
+	bool DrawLoadingScreen();
 
 	FEngineLoop* EngineLoop = nullptr;
 	FUIRenderer* UIRenderer = nullptr;
-	UTexture2D* LoadingScreenImage = nullptr;
-	UFont* LoadingScreenFont = nullptr;
 	FDelegateHandle PreLoadMapHandle = 0;
 	FDelegateHandle PostLoadMapHandle = 0;
-	bool bLoadingScreenEnabled = false;
-	bool bIsMovieCurrentlyPlaying = false;
+	FLoadingScreenAttributes LoadingScreenAttributes;
+	FLoadingScreenAttributes ActiveLoadingScreenAttributes;
+	bool LoadingIsDone = true;
 };
+
+// Returns the active standalone game player, owned by UGameEngine.
+FDefaultGameMoviePlayer* GetMoviePlayer();

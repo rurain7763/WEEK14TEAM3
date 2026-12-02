@@ -295,6 +295,8 @@ void FEngineLoop::Tick()
 		GEngine->Tick(EngineTimer::GetDeltaTime());
 		FRealtimeGPUProfiler::EndFrame();
 	}
+	if (IsEngineExitRequested())
+		return;
 	{
 		SCOPE_CYCLE_COUNTER(STAT_Present);
 		Present();

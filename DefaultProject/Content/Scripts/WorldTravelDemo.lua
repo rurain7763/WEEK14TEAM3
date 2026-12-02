@@ -4,6 +4,15 @@ local routeKey = "WorldTravelDemo.Route"
 local visitKey = "WorldTravelDemo.Visits"
 local routes = { arena, station .. "#Clear", station .. "#Adjust", "WorldTravelDemoMissing" }
 
+local portals = {
+    TravelArena = { route = 1 },
+    TravelClear = { route = 2 },
+    TravelAdjust = { route = 3 },
+    TravelMissing = { route = 4 },
+    TravelRestart = { restart = true },
+}
+local portal = portals[obj.Name]
+
 local hud
 local readout
 local marker
@@ -28,6 +37,10 @@ end
 function BeginPlay()
     marker = GetActorByName("StationSpawnMarker")
     local requested = GetGameValue(routeKey, 0)
+    if portal then
+        repeatRoute = marker and (requested == 3 and 3 or 2) or 1
+        return
+    end
     if marker then
         repeatRoute = requested == 3 and 3 or 2
         colorActor("ClearPad", 0.06, 0.54, 0.79)
@@ -48,7 +61,7 @@ function BeginPlay()
     end
 
     setText("Title", marker and "정거장 · PlayerStart" or "아레나 · NavMesh")
-    setText("Instructions", marker and "WASD 이동 · 2 빈 위치 · 3 벽과 겹치는 위치" or "바닥을 클릭하면 NavMesh 경로를 따라 이동")
+    setText("Instructions", marker and "WASD로 색이 있는 전환 패드에 들어가세요." or "색이 있는 패드를 클릭하거나 WASD로 이동하세요.")
     local status = requested == 4 and "로드 실패 뒤 기본 맵 복구" or "같은 GameInstance 유지"
     setText("Session", string.format("맵 로드 %02d  /  %s", visits, status))
     print(string.format("[WorldTravelDemo] %s / visit %d / route %d",
@@ -86,13 +99,26 @@ local function updatePosition()
     ready = true
 end
 
-local function travel(route)
+local function travel(route, restart)
     leaving = true
     SetGameValue(routeKey, route)
+    SetGameValue("WorldTravelDemo.Restart", restart and 1 or 0)
     OpenLevel(routes[route])
 end
 
+function OnBeginOverlap(otherActor)
+    if not portal or leaving or not otherActor or not otherActor:HasComponent("UCharacterMovementComponent") then
+        return
+    end
+    local position = GetPlayerView()
+    if not position or (otherActor.Location - position):Length() > 1 then
+        return
+    end
+    travel(portal.route or repeatRoute, portal.restart)
+end
+
 function Tick(dt)
+    if portal then return end
     updatePosition()
     if leaving then
         return
@@ -104,7 +130,7 @@ function Tick(dt)
         end
     end
     if IsKeyPressed("r") then
-        travel(repeatRoute)
+        travel(repeatRoute, true)
     end
 end
 

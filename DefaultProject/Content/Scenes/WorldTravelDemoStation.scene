@@ -7,7 +7,7 @@
           "Class": "AWorldSettings",
           "Name": "WorldSettings",
           "Properties": {
-            "DefaultGameMode": "ATopDownGameMode"
+            "DefaultGameMode": "AWorldTravelDemoGameMode"
           },
           "Components": []
         },
@@ -974,6 +974,459 @@
               }
             }
           ]
+        },
+        {
+          "Class": "ATriggerBox",
+          "Components": [
+            {
+              "Class": "UBoxComponent",
+              "DefaultSubobjectName": "CollisionComp",
+              "Name": "CollisionComp",
+              "Parent": "",
+              "Properties": {
+                "BoxExtent": {
+                  "X": 105,
+                  "Y": 95,
+                  "Z": 110
+                },
+                "Transform": {
+                  "Location": {
+                    "X": -860,
+                    "Y": 25,
+                    "Z": 95
+                  },
+                  "Rotation": {
+                    "Pitch": 0,
+                    "Yaw": 0,
+                    "Roll": 0
+                  },
+                  "Scale": {
+                    "X": 1,
+                    "Y": 1,
+                    "Z": 1
+                  }
+                }
+              }
+            },
+            {
+              "Class": "UScriptComponent",
+              "DefaultSubobjectName": "Script",
+              "Name": "Script",
+              "Parent": "",
+              "Properties": {
+                "ScriptPath": "Content/Scripts/WorldTravelDemo.lua",
+                "bAutoActivate": true
+              }
+            },
+            {
+              "Class": "UStaticMeshComponent",
+              "DefaultSubobjectName": "",
+              "Name": "TravelPad",
+              "OverrideMaterials": [
+                {
+                  "Base": "DefaultMaterial",
+                  "Instance": {
+                    "BaseColor": {
+                      "W": 1,
+                      "X": 0.08,
+                      "Y": 0.59,
+                      "Z": 0.43
+                    },
+                    "BlendState": "Opaque",
+                    "FlipNormalY": false,
+                    "PSOType": 0,
+                    "Properties": {},
+                    "SamplerState": "LinearClamp",
+                    "Shininess": 16,
+                    "SpecularColor": {
+                      "X": 0.15,
+                      "Y": 0.15,
+                      "Z": 0.15
+                    },
+                    "Textures": [
+                      "WhiteTexture",
+                      "FlatNormalTexture"
+                    ],
+                    "UVScrollSpeed": [
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "Parent": "CollisionComp",
+              "Properties": {
+                "BodyInstance": {
+                  "CollisionProfileName": "NoCollision",
+                  "CollisionEnabled": "NoCollision"
+                },
+                "StaticMesh": "Cube",
+                "Transform": {
+                  "Location": {
+                    "X": 0,
+                    "Y": 0,
+                    "Z": -91
+                  },
+                  "Rotation": {
+                    "Pitch": 0,
+                    "Yaw": 0,
+                    "Roll": 0
+                  },
+                  "Scale": {
+                    "X": 2.1,
+                    "Y": 1.9,
+                    "Z": 0.08
+                  }
+                },
+                "bGenerateOverlapEvents": false,
+                "bUseDefaultCollision": false,
+                "bCastShadow": false
+              }
+            },
+            {
+              "Class": "UTextRenderComponent",
+              "DefaultSubobjectName": "",
+              "Name": "TravelLabel",
+              "Parent": "CollisionComp",
+              "Properties": {
+                "BodyInstance": {
+                  "CollisionProfileName": "NoCollision",
+                  "CollisionEnabled": "NoCollision"
+                },
+                "Font": "Engine/Fonts/CookieRun.json",
+                "Text": "1  ARENA",
+                "TextSize": 27,
+                "Transform": {
+                  "Location": {
+                    "X": 0,
+                    "Y": 0,
+                    "Z": -84
+                  },
+                  "Rotation": {
+                    "Pitch": 90,
+                    "Yaw": 0,
+                    "Roll": 0
+                  },
+                  "Scale": {
+                    "X": 1,
+                    "Y": 1,
+                    "Z": 1
+                  }
+                },
+                "bGenerateOverlapEvents": false,
+                "bCastShadow": false
+              }
+            }
+          ],
+          "Name": "TravelArena",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "bActorEnableCollision": true
+          },
+          "RootComponentName": "CollisionComp"
+        },
+        {
+          "Class": "ATriggerBox",
+          "Components": [
+            {
+              "Class": "UBoxComponent",
+              "DefaultSubobjectName": "CollisionComp",
+              "Name": "CollisionComp",
+              "Parent": "",
+              "Properties": {
+                "BoxExtent": {
+                  "X": 105,
+                  "Y": 95,
+                  "Z": 110
+                },
+                "Transform": {
+                  "Location": {
+                    "X": 550,
+                    "Y": 25,
+                    "Z": 95
+                  },
+                  "Rotation": {
+                    "Pitch": 0,
+                    "Yaw": 0,
+                    "Roll": 0
+                  },
+                  "Scale": {
+                    "X": 1,
+                    "Y": 1,
+                    "Z": 1
+                  }
+                }
+              }
+            },
+            {
+              "Class": "UScriptComponent",
+              "DefaultSubobjectName": "Script",
+              "Name": "Script",
+              "Parent": "",
+              "Properties": {
+                "ScriptPath": "Content/Scripts/WorldTravelDemo.lua",
+                "bAutoActivate": true
+              }
+            },
+            {
+              "Class": "UStaticMeshComponent",
+              "DefaultSubobjectName": "",
+              "Name": "TravelPad",
+              "OverrideMaterials": [
+                {
+                  "Base": "DefaultMaterial",
+                  "Instance": {
+                    "BaseColor": {
+                      "W": 1,
+                      "X": 0.68,
+                      "Y": 0.16,
+                      "Z": 0.12
+                    },
+                    "BlendState": "Opaque",
+                    "FlipNormalY": false,
+                    "PSOType": 0,
+                    "Properties": {},
+                    "SamplerState": "LinearClamp",
+                    "Shininess": 16,
+                    "SpecularColor": {
+                      "X": 0.15,
+                      "Y": 0.15,
+                      "Z": 0.15
+                    },
+                    "Textures": [
+                      "WhiteTexture",
+                      "FlatNormalTexture"
+                    ],
+                    "UVScrollSpeed": [
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "Parent": "CollisionComp",
+              "Properties": {
+                "BodyInstance": {
+                  "CollisionProfileName": "NoCollision",
+                  "CollisionEnabled": "NoCollision"
+                },
+                "StaticMesh": "Cube",
+                "Transform": {
+                  "Location": {
+                    "X": 0,
+                    "Y": 0,
+                    "Z": -91
+                  },
+                  "Rotation": {
+                    "Pitch": 0,
+                    "Yaw": 0,
+                    "Roll": 0
+                  },
+                  "Scale": {
+                    "X": 2.1,
+                    "Y": 1.9,
+                    "Z": 0.08
+                  }
+                },
+                "bGenerateOverlapEvents": false,
+                "bUseDefaultCollision": false,
+                "bCastShadow": false
+              }
+            },
+            {
+              "Class": "UTextRenderComponent",
+              "DefaultSubobjectName": "",
+              "Name": "TravelLabel",
+              "Parent": "CollisionComp",
+              "Properties": {
+                "BodyInstance": {
+                  "CollisionProfileName": "NoCollision",
+                  "CollisionEnabled": "NoCollision"
+                },
+                "Font": "Engine/Fonts/CookieRun.json",
+                "Text": "4  RECOVERY",
+                "TextSize": 27,
+                "Transform": {
+                  "Location": {
+                    "X": 0,
+                    "Y": 0,
+                    "Z": -84
+                  },
+                  "Rotation": {
+                    "Pitch": 90,
+                    "Yaw": 0,
+                    "Roll": 0
+                  },
+                  "Scale": {
+                    "X": 1,
+                    "Y": 1,
+                    "Z": 1
+                  }
+                },
+                "bGenerateOverlapEvents": false,
+                "bCastShadow": false
+              }
+            }
+          ],
+          "Name": "TravelMissing",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "bActorEnableCollision": true
+          },
+          "RootComponentName": "CollisionComp"
+        },
+        {
+          "Class": "ATriggerBox",
+          "Components": [
+            {
+              "Class": "UBoxComponent",
+              "DefaultSubobjectName": "CollisionComp",
+              "Name": "CollisionComp",
+              "Parent": "",
+              "Properties": {
+                "BoxExtent": {
+                  "X": 105,
+                  "Y": 95,
+                  "Z": 110
+                },
+                "Transform": {
+                  "Location": {
+                    "X": 0,
+                    "Y": 415,
+                    "Z": 95
+                  },
+                  "Rotation": {
+                    "Pitch": 0,
+                    "Yaw": 0,
+                    "Roll": 0
+                  },
+                  "Scale": {
+                    "X": 1,
+                    "Y": 1,
+                    "Z": 1
+                  }
+                }
+              }
+            },
+            {
+              "Class": "UScriptComponent",
+              "DefaultSubobjectName": "Script",
+              "Name": "Script",
+              "Parent": "",
+              "Properties": {
+                "ScriptPath": "Content/Scripts/WorldTravelDemo.lua",
+                "bAutoActivate": true
+              }
+            },
+            {
+              "Class": "UStaticMeshComponent",
+              "DefaultSubobjectName": "",
+              "Name": "TravelPad",
+              "OverrideMaterials": [
+                {
+                  "Base": "DefaultMaterial",
+                  "Instance": {
+                    "BaseColor": {
+                      "W": 1,
+                      "X": 0.4,
+                      "Y": 0.27,
+                      "Z": 0.68
+                    },
+                    "BlendState": "Opaque",
+                    "FlipNormalY": false,
+                    "PSOType": 0,
+                    "Properties": {},
+                    "SamplerState": "LinearClamp",
+                    "Shininess": 16,
+                    "SpecularColor": {
+                      "X": 0.15,
+                      "Y": 0.15,
+                      "Z": 0.15
+                    },
+                    "Textures": [
+                      "WhiteTexture",
+                      "FlatNormalTexture"
+                    ],
+                    "UVScrollSpeed": [
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "Parent": "CollisionComp",
+              "Properties": {
+                "BodyInstance": {
+                  "CollisionProfileName": "NoCollision",
+                  "CollisionEnabled": "NoCollision"
+                },
+                "StaticMesh": "Cube",
+                "Transform": {
+                  "Location": {
+                    "X": 0,
+                    "Y": 0,
+                    "Z": -91
+                  },
+                  "Rotation": {
+                    "Pitch": 0,
+                    "Yaw": 0,
+                    "Roll": 0
+                  },
+                  "Scale": {
+                    "X": 2.1,
+                    "Y": 1.9,
+                    "Z": 0.08
+                  }
+                },
+                "bGenerateOverlapEvents": false,
+                "bUseDefaultCollision": false,
+                "bCastShadow": false
+              }
+            },
+            {
+              "Class": "UTextRenderComponent",
+              "DefaultSubobjectName": "",
+              "Name": "TravelLabel",
+              "Parent": "CollisionComp",
+              "Properties": {
+                "BodyInstance": {
+                  "CollisionProfileName": "NoCollision",
+                  "CollisionEnabled": "NoCollision"
+                },
+                "Font": "Engine/Fonts/CookieRun.json",
+                "Text": "R  RESTART",
+                "TextSize": 27,
+                "Transform": {
+                  "Location": {
+                    "X": 0,
+                    "Y": 0,
+                    "Z": -84
+                  },
+                  "Rotation": {
+                    "Pitch": 90,
+                    "Yaw": 0,
+                    "Roll": 0
+                  },
+                  "Scale": {
+                    "X": 1,
+                    "Y": 1,
+                    "Z": 1
+                  }
+                },
+                "bGenerateOverlapEvents": false,
+                "bCastShadow": false
+              }
+            }
+          ],
+          "Name": "TravelRestart",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "bActorEnableCollision": true
+          },
+          "RootComponentName": "CollisionComp"
         }
       ],
       "Properties": {}

@@ -14,6 +14,9 @@ UCLASS()
 class UGameEngine : public UEngine
 {
 	GENERATED_BODY()
+
+	friend FDefaultGameMoviePlayer* GetMoviePlayer();
+
 public:
 	FEngineConfig GetConfig() const override;
 

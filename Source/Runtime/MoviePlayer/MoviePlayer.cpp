@@ -1,17 +1,23 @@
 #include "EnginePCH.h"
 #include "MoviePlayer/MoviePlayer.h"
 
-#include "Asset/AssetManager.h"
-#include "Core/Misc/Paths.h"
+#include "Core/CoreGlobals.h"
+#include "Input/InputSystem.h"
 #include "Core/Window.h"
-#include "Engine/Engine.h"
+#include "Engine/GameEngine.h"
 #include "Launch/LaunchEngineLoop.h"
 #include "Render/Swapchain.h"
-#include "Render/Texture2D.h"
-#include "Text/Font.h"
 #include "UI/UIDrawList.h"
 #include "UI/UIRenderer.h"
 #include "UObject/CoreUObjectDelegates.h"
+
+FDefaultGameMoviePlayer* GetMoviePlayer()
+{
+	UGameEngine* GameEngine = Cast<UGameEngine>(GEngine);
+	return GameEngine ? &GameEngine->MoviePlayer : nullptr;
+}
+
+FDefaultGameMoviePlayer::FDefaultGameMoviePlayer() = default;
 
 FDefaultGameMoviePlayer::~FDefaultGameMoviePlayer()
 {
@@ -39,75 +45,164 @@ void FDefaultGameMoviePlayer::Shutdown()
 	}
 	EngineLoop = nullptr;
 	UIRenderer = nullptr;
-	LoadingScreenImage = nullptr;
-	LoadingScreenFont = nullptr;
-	bLoadingScreenEnabled = false;
-	bIsMovieCurrentlyPlaying = false;
+	LoadingScreenAttributes = {};
+	ActiveLoadingScreenAttributes = {};
+	LoadingIsDone = true;
 }
 
-void FDefaultGameMoviePlayer::SetupLoadingScreen(const FLoadingScreenAttributes& InLoadingScreenAttributes)
+void FDefaultGameMoviePlayer::SetupLoadingScreen(FLoadingScreenAttributes InLoadingScreenAttributes)
 {
-	const FString& ImagePath = InLoadingScreenAttributes.ImagePath;
-	bLoadingScreenEnabled = !ImagePath.empty();
-	LoadingScreenImage = bLoadingScreenEnabled ? UAssetManager::Get().LoadTexture(ImagePath, false) : nullptr;
-	LoadingScreenFont = bLoadingScreenEnabled ? UAssetManager::GetAssetByPath<UFont>("Engine/Fonts/Pretendard.json") : nullptr;
+	UUserWidget* Widget = InLoadingScreenAttributes.WidgetLoadingScreen.get();
+	if (Widget && Widget->IsInViewport())
+	{
+		// The viewport already owns this widget.
+		InLoadingScreenAttributes.WidgetLoadingScreen.release();
+		KRS_LOG(Warning, "MoviePlayer: loading screen widget is already in a viewport");
+		return;
+	}
+	if (Widget && Widget->GetOwningWorld())
+	{
+		KRS_LOG(Warning, "MoviePlayer: loading screen widget must be independent of the world");
+		return;
+	}
+
+	LoadingScreenAttributes = std::move(InLoadingScreenAttributes);
 }
 
-void FDefaultGameMoviePlayer::OnPreLoadMap(const FWorldContext& Context, const FString& LevelName)
+void FDefaultGameMoviePlayer::OnPreLoadMap(const FWorldContext& Context, const FString&)
 {
-	if (Context.WorldType == EWorldType::Game && bLoadingScreenEnabled && !bIsMovieCurrentlyPlaying)
-		PlayMovie(LevelName);
+	if (Context.WorldType == EWorldType::Game)
+		PlayMovie();
 }
 
-void FDefaultGameMoviePlayer::OnPostLoadMap(UWorld*)
+void FDefaultGameMoviePlayer::OnPostLoadMap(UWorld* LoadedWorld)
 {
-	// The next normal frame replaces the presented loading image.
-	bIsMovieCurrentlyPlaying = false;
+	if (!ActiveLoadingScreenAttributes.WidgetLoadingScreen)
+		return;
+
+	LoadingIsDone = true;
+	if (LoadedWorld)
+		WaitForMovieToFinish();
+
+	ActiveLoadingScreenAttributes = {};
 }
 
-void FDefaultGameMoviePlayer::PlayMovie(const FString& LevelName)
+bool FDefaultGameMoviePlayer::PlayMovie()
+{
+	if (!LoadingScreenAttributes.WidgetLoadingScreen || ActiveLoadingScreenAttributes.WidgetLoadingScreen)
+		return false;
+
+	ActiveLoadingScreenAttributes = std::move(LoadingScreenAttributes);
+	LoadingScreenAttributes = {};
+	LoadingIsDone = false;
+	if (DrawLoadingScreen())
+		return true;
+
+	LoadingScreenAttributes = std::move(ActiveLoadingScreenAttributes);
+	ActiveLoadingScreenAttributes = {};
+	LoadingIsDone = true;
+	return false;
+}
+
+void FDefaultGameMoviePlayer::WaitForMovieToFinish()
+{
+	if (!ActiveLoadingScreenAttributes.bWaitForManualStop || IsEngineExitRequested())
+		return;
+
+	FWindow* Window = EngineLoop->GetMainWindow();
+	const HWND WindowHandle = Window->GetHandle();
+	bool bRunning = true;
+	bool bAcceptInput = false;
+	bool bConfirmed = false;
+	UINT ReleaseMessage = 0;
+	WPARAM ConfirmKey = 0;
+
+	const auto ConsumeInput = [&](const MSG& Message)
+	{
+		if (Message.hwnd != WindowHandle)
+			return false;
+
+		UINT ButtonRelease = 0;
+		switch (Message.message)
+		{
+		case WM_KEYDOWN:
+			if (!(Message.lParam & (1L << 30)))
+				ButtonRelease = WM_KEYUP;
+			break;
+		case WM_LBUTTONDOWN: ButtonRelease = WM_LBUTTONUP; break;
+		case WM_RBUTTONDOWN: ButtonRelease = WM_RBUTTONUP; break;
+		case WM_MBUTTONDOWN: ButtonRelease = WM_MBUTTONUP; break;
+		case WM_KEYUP:
+		case WM_LBUTTONUP:
+		case WM_RBUTTONUP:
+		case WM_MBUTTONUP:
+			if (Message.message == ReleaseMessage &&
+			    (ReleaseMessage != WM_KEYUP || Message.wParam == ConfirmKey))
+				bConfirmed = true;
+			break;
+		case WM_CHAR:
+		case WM_MOUSEWHEEL:
+		case WM_MOUSEHWHEEL:
+			break;
+		case WM_KILLFOCUS:
+			ReleaseMessage = 0;
+			return false;
+		default:
+			return false;
+		}
+
+		if (bAcceptInput && !ReleaseMessage && ButtonRelease)
+		{
+			ReleaseMessage = ButtonRelease;
+			ConfirmKey = Message.wParam;
+		}
+		return true;
+	};
+
+	// Discard input queued during loading. Confirm on release so the key cannot repeat into gameplay.
+	Window->ProcessMessage(bRunning, ConsumeInput);
+	if (bRunning && DrawLoadingScreen())
+	{
+		bAcceptInput = true;
+		while (bRunning && !bConfirmed && !IsEngineExitRequested())
+		{
+			MsgWaitForMultipleObjectsEx(0, nullptr, 100, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+			Window->ProcessMessage(bRunning, ConsumeInput);
+		}
+	}
+
+	FInputSystem::ClearAllStates();
+	FInputSystem::UpdateInputStates();
+	if (!bRunning)
+		RequestEngineExit("main window closed during map loading");
+}
+
+bool FDefaultGameMoviePlayer::DrawLoadingScreen()
 {
 	const FWindow* Window = EngineLoop->GetMainWindow();
 	const HWND WindowHandle = Window ? Window->GetHandle() : nullptr;
 	if (!WindowHandle || !IsWindowVisible(WindowHandle) || IsIconic(WindowHandle))
-		return;
+		return false;
 
 	const uint32 Width = EngineLoop->GetViewportWidth();
 	const uint32 Height = EngineLoop->GetViewportHeight();
 	const FSwapchain* Swapchain = EngineLoop->GetSwapchain();
 	if (!Width || !Height || !Swapchain || !Swapchain->GetBackbuffer())
-		return;
+		return false;
 
 	const float W = static_cast<float>(Width);
 	const float H = static_cast<float>(Height);
-	const float Margin = H * 0.04f;
-	const float CaptionHeight = H * 0.10f;
-	const float ImageAreaHeight = H - CaptionHeight - Margin * 2.0f;
-
+	UUserWidget& Widget = *ActiveLoadingScreenAttributes.WidgetLoadingScreen;
 	FUIDrawList DrawList;
 	DrawList.AddRect({0.0f, 0.0f, W, H}, FLinearColor(0.025f, 0.035f, 0.047f, 1.0f));
-	if (LoadingScreenImage && LoadingScreenImage->GetWidth() && LoadingScreenImage->GetHeight() && W > Margin * 2.0f)
-	{
-		const float ImageWidth = static_cast<float>(LoadingScreenImage->GetWidth());
-		const float ImageHeight = static_cast<float>(LoadingScreenImage->GetHeight());
-		const float Scale = std::min((W - Margin * 2.0f) / ImageWidth, ImageAreaHeight / ImageHeight);
-		const float DrawWidth = ImageWidth * Scale;
-		const float DrawHeight = ImageHeight * Scale;
-		DrawList.AddImage({(W - DrawWidth) * 0.5f, Margin + (ImageAreaHeight - DrawHeight) * 0.5f, DrawWidth, DrawHeight},
-		                  LoadingScreenImage, FLinearColor(1.0f, 1.0f, 1.0f, 1.0f));
-	}
-	if (LoadingScreenFont)
-	{
-		const FString MapName = FPaths::ToUtf8(FPaths::FromUtf8(LevelName).stem());
-		DrawList.AddText({0.0f, H - CaptionHeight - Margin * 0.5f, W, CaptionHeight},
-		                 "Loading " + MapName, *LoadingScreenFont, FMath::Clamp(H * 0.032f, 16.0f, 32.0f),
-		                 FLinearColor(0.90f, 0.94f, 0.96f, 1.0f), 1);
-	}
+	Widget.Arrange({{0.0f, 0.0f, W, H}, H / 1080.0f});
+	Widget.Tick(0.0f);
+	Widget.Paint(DrawList, 1.0f);
 
 	// DWM keeps this frame in the game window while LoadMap blocks the game thread.
-	bIsMovieCurrentlyPlaying = true;
 	EngineLoop->BeginBackbufferPass();
 	UIRenderer->Render(DrawList, Width, Height);
 	EngineLoop->EndBackbufferPass();
 	EngineLoop->Present();
+	return true;
 }

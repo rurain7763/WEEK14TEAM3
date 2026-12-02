@@ -27,7 +27,7 @@ public:
 	// 제목 표시줄은 UI가 직접 그리고, 끌 수 있는 곳은 HitTest로 알려준다.
 	void EnableCustomTitleBar(FCaptionHitTest HitTest);
 	bool HasCustomTitleBar() const { return bCustomTitleBar; }
-	void ProcessMessage(bool& bIsRunning);
+	void ProcessMessage(bool& bIsRunning, const std::function<bool(const MSG&)>& ConsumeMessage = {});
 	// 메인 창이 아닌 창(PIE 창 등)을 직접 닫는다. 메인 창은 OS 종료 흐름을 따른다.
 	void Destroy();
 

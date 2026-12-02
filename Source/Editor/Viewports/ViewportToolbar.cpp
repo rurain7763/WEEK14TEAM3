@@ -1,5 +1,6 @@
 #include "EnginePCH.h"
 #include "GameFramework/PlayerStart.h"
+#include "GameFramework/TriggerBase.h"
 #include "Editor/EditorUI/EditorStyle.h"
 #include "Editor/Viewports/ViewportsPanel.h"
 #include "Editor/Viewports/ViewportToolbarWidgets.h"
@@ -538,6 +539,10 @@ void FViewportsPanel::DrawSpawnMenu(FEditorViewportClient& Client)
 	Spawn("Decal", ADecalActor::StaticClass());
 	Spawn("Height Fog", AExponentialHeightFogActor::StaticClass());
 	Spawn("Particle System", AParticleSystemActor::StaticClass());
+	ImGui::SeparatorText("Triggers");
+	Spawn("Trigger Box", ATriggerBox::StaticClass());
+	Spawn("Trigger Sphere", ATriggerSphere::StaticClass());
+	Spawn("Trigger Capsule", ATriggerCapsule::StaticClass());
 	ImGui::SeparatorText("Navigation");
 	Spawn("Nav Mesh Bounds Volume", ANavMeshBoundsVolume::StaticClass());
 	ImGui::SeparatorText("Car");

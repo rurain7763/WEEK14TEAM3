@@ -67,7 +67,6 @@ bool UGameEngine::Init()
 		return false;
 	}
 
-	MoviePlayer.SetupLoadingScreen({Settings.LoadingScreenImage});
 	MoviePlayer.Initialize(GetEngineLoop(), *UIRenderer);
 	return true;
 }
@@ -95,7 +94,7 @@ void UGameEngine::Tick(float DeltaTime)
 
 	// 지난 프레임에 요청된 맵 전환을 월드 Tick 전에 처리한다.
 	TickWorldTravel(*Context);
-	if (!Context->World() || !Context->GameViewport)
+	if (IsEngineExitRequested() || !Context->World() || !Context->GameViewport)
 		return;
 	FGameViewportClient& Viewport = *Context->GameViewport;
 	UWorld* World = Context->World();
