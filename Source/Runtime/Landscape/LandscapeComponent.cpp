@@ -1,6 +1,6 @@
 #include "EnginePCH.h"
 #include "LandscapeComponent.h"
-#include "LandscapeRender.h"
+#include "Landscape/Rendering/LandscapeRender.h"
 
 ULandscapeComponent::ULandscapeComponent()
 {

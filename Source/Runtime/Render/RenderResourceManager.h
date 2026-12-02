@@ -39,6 +39,7 @@ enum class EPSOType : uint8
 	DOF_Background,
 	DOF_Finalize,
 	Landscape,
+	LandscapeLODVisualization,
 	Count
 };
 

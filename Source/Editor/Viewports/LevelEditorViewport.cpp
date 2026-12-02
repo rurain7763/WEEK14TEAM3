@@ -162,6 +162,7 @@ void FLevelEditorViewportClient::Draw(FRenderer* Renderer)
 		EngineShowFlags.bShowSceneDepth = IsSceneDepth();
 		EngineShowFlags.bShowCascade = IsCascade();
 		EngineShowFlags.bShowWorldNormal = IsWorldNormal();
+		EngineShowFlags.bShowLandscapeLOD = IsLandscapeLOD();
 		EngineShowFlags.bShowLightCulling = IsLightCulling();
 		EngineShowFlags.SceneDepthRange = MaxRange;
 	}

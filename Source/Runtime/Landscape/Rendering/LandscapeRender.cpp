@@ -1,7 +1,7 @@
 #include "EnginePCH.h"
 #include "LandscapeRender.h"
-#include "LandscapeComponent.h"
-#include "Landscape.h"
+#include "Landscape/LandscapeComponent.h"
+#include "Landscape/Landscape.h"
 #include "Asset/AssetManager.h"
 #include "Collision/Ray.h"
 #include "Engine/Scene.h"
@@ -109,61 +109,6 @@ bool ULandscapeComponent::GetSplatCoordinates(const FVector& WorldPoint, FVector
 	return true;
 }
 
-void FLandscapeSharedBuffers::SetMaxLODLevel(uint32 ComponentSizeQuads)
-{
-	uint32 CurrentComponentSizeQuads = ComponentSizeQuads;
-
-	MaxLODLevel = -1;
-	while (CurrentComponentSizeQuads >= MinComponentSizeQuads)
-	{
-		MaxLODLevel++;
-		CurrentComponentSizeQuads >>= 1;
-	}
-}
-
-void FLandscapeSharedBuffers::CreateVertexBuffer(uint32 ComponentSizeQuads)
-{
-	MeshData = FGeometryGenerator::CreatePlane(LandscapeDefaultQuadSize, ComponentSizeQuads, ComponentSizeQuads, FVector4(1.0f, 1.0f, 1.0f, 1.0f));
-	VertexBuffer = RenderCommand::CreateStaticVertexBuffer(MeshData->Vertices.GetData(), sizeof(FVertex) * static_cast<uint32>(MeshData->Vertices.size()), sizeof(FVertex));
-}
-
-void FLandscapeSharedBuffers::CreateIndexBuffer(uint32 ComponentSizeQuads, int32 LODLevel)
-{
-	const uint32 VertexCount = ComponentSizeQuads + 1;
-	const int32 LODLevelFactor = 1 << LODLevel;
-
-	int32 CurrentComponentSizeQuads = ComponentSizeQuads / LODLevelFactor;
-
-	TArray<uint32> Indices;
-	for (int32 VerticalIndex = 0; VerticalIndex < CurrentComponentSizeQuads; VerticalIndex++)
-	{
-		for (int32 HorizontalIndex = 0; HorizontalIndex < CurrentComponentSizeQuads; HorizontalIndex++)
-		{
-			int32 LTIndex = VerticalIndex * (VertexCount * LODLevelFactor) + (HorizontalIndex * LODLevelFactor);
-			int32 RTIndex = LTIndex + LODLevelFactor;
-			int32 LBIndex = LTIndex + (VertexCount * LODLevelFactor);
-			int32 RBIndex = LBIndex + LODLevelFactor;
-
-			Indices.Add(LTIndex);
-			Indices.Add(RTIndex);
-			Indices.Add(RBIndex);
-			Indices.Add(LTIndex);
-			Indices.Add(RBIndex);
-			Indices.Add(LBIndex);
-		}
-	}
-
-	LODIndicesBuffers[LODLevel] = RenderCommand::CreateStaticIndexBuffer(Indices.GetData(), Indices.Num());
-}
-
-void FLandscapeSharedBuffers::CreateIndexBuffers(uint32 ComponentSizeQuads)
-{
-	for (int32 i = 0; i <= MaxLODLevel; i++)
-	{
-		CreateIndexBuffer(ComponentSizeQuads, i);
-	}
-}
-
 void FLandscapeSceneProxy::UpdateRenderState()
 {
 	UpdateCommonFlags();
@@ -194,25 +139,25 @@ void FLandscapeSceneProxy::UpdateMaterialState()
 	}
 }
 
-int32 FLandscapeSceneProxy::CalcLODFromView(const FVector& ViewPosition)
+float FLandscapeSceneProxy::CalcLODFromView(const FVector& ViewPosition)
 {
 	if (!SharedBuffers)
 	{
 		return -1;
 	}
 
-	const float LODDistanceInterval = 10000.f;
+	const float LODDistanceInterval = 10000.f * Component->GetWorldScale3D().MaxComponent();
 
 	const FAABB& Bounds = GetBounds();
 
 	FVector NearestPoint = Bounds.ToBox().GetClosestPointTo(ViewPosition);
 	FVector ToView = NearestPoint - ViewPosition;
-	int32 LODLevel = static_cast<int32>(ToView.SizeSquared() / (LODDistanceInterval * LODDistanceInterval));
+	float LODLevel = ToView.SizeSquared() / (LODDistanceInterval * LODDistanceInterval);
 
-	return FMath::Clamp(LODLevel, 0, SharedBuffers->MaxLODLevel);
+	return FMath::Clamp(LODLevel, 0.f, static_cast<float>(SharedBuffers->MaxLODLevel));
 }
 
-int32 FLandscapeSceneProxy::GetNeighborLODFromOffset(const FVector& ViewPosition, int32 OffsetH, int32 OffsetV)
+float FLandscapeSceneProxy::GetNeighborLODFromOffset(const FVector& ViewPosition, int32 OffsetH, int32 OffsetV)
 {
 	ULandscapeComponent* Actual = Cast<ULandscapeComponent>(Component);
 
@@ -305,11 +250,14 @@ void FLandscapeSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, const FVi
 		return;
 	}
 
-	int32 LOD = CalcLODFromView(View.CameraPosition);
-	if (LOD < 0)
+	float ContinuousLOD = CalcLODFromView(View.CameraPosition);
+	if (ContinuousLOD < 0.f)
 	{
 		return;
 	}
+
+	int32 LOD = static_cast<int32>(ContinuousLOD);
+	float MorphAlpha = ContinuousLOD - LOD;
 
 	FVertexBuffer* TargetVertexBuffer = SharedBuffers->VertexBuffer.get();
 	FIndexBuffer* TargetIndexBuffer = SharedBuffers->GetIndexBuffer(LOD);
@@ -318,19 +266,20 @@ void FLandscapeSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, const FVi
 		return;
 	}
 
-	int32 LeftNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, -1, 0);
-	LeftNeighborLOD = LeftNeighborLOD > 0 ? LeftNeighborLOD : LOD;
+	float LeftNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, -1, 0);
+	LeftNeighborLOD = LeftNeighborLOD >= 0 ? LeftNeighborLOD : LOD;
 
-	int32 RightNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 1, 0);
-	RightNeighborLOD = RightNeighborLOD > 0 ? RightNeighborLOD : LOD;
+	float RightNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 1, 0);
+	RightNeighborLOD = RightNeighborLOD >= 0 ? RightNeighborLOD : LOD;
 
-	int32 UpNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 0, -1);
-	UpNeighborLOD = UpNeighborLOD > 0 ? UpNeighborLOD : LOD;
+	float UpNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 0, -1);
+	UpNeighborLOD = UpNeighborLOD >= 0 ? UpNeighborLOD : LOD;
 
-	int32 BotNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 0, 1);
-	BotNeighborLOD = BotNeighborLOD > 0 ? BotNeighborLOD : LOD;
+	float BotNeighborLOD = GetNeighborLODFromOffset(View.CameraPosition, 0, 1);
+	BotNeighborLOD = BotNeighborLOD >= 0 ? BotNeighborLOD : LOD;
 
 	VertexFactory.LandscapeConstants.LOD = LOD;
+	VertexFactory.LandscapeConstants.MorphAlpha = MorphAlpha;
 	VertexFactory.LandscapeConstants.LeftNeighborLOD = LeftNeighborLOD;
 	VertexFactory.LandscapeConstants.RightNeighborLOD = RightNeighborLOD;
 	VertexFactory.LandscapeConstants.UpNeighborLOD = UpNeighborLOD;

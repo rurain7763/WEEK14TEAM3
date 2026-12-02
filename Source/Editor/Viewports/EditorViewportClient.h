@@ -45,6 +45,7 @@ enum class EViewportMode
 	LightCulling,
 	Cascade,
 	Unlit, // 이 뷰포트만 라이팅 없이 베이스 컬러로 그린다.
+	LandscapeLOD,
 	Count
 };
 
@@ -165,6 +166,7 @@ public:
 	bool IsSceneDepth() const { return ViewportMode == EViewportMode::SceneDepth; }
 	bool IsWorldNormal() const { return ViewportMode == EViewportMode::WorldNormal; }
 	bool IsLightCulling() const { return ViewportMode == EViewportMode::LightCulling; }
+	bool IsLandscapeLOD() const { return ViewportMode == EViewportMode::LandscapeLOD; }
 	bool IsCascade() const { return ViewportMode == EViewportMode::Cascade; }
 	EViewportMode GetViewportMode() const { return ViewportMode; }
 	void SetViewportMode(const EViewportMode InViewportMode) { ViewportMode = InViewportMode; }

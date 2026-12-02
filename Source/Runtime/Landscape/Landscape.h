@@ -3,7 +3,6 @@
 #include "GameFramework/Actor.h"
 #include "Math/EngineMath.h"
 #include "Render/ObjectConstants.h"
-#include <PxPhysicsAPI.h>
 #include "Landscape.generated.h"
 
 constexpr float LandscapeDefaultQuadSize = 640.f * 2.f;
@@ -13,70 +12,8 @@ class ULandscapeComponent;
 class UMaterial;
 class UTexture2D;
 class FTexture2D;
-class FPhysScene;
 struct FImageData;
 struct FStaticMeshData;
-
-struct FTriangle
-{
-	FVector Vertex0;
-	FVector Vertex1;
-	FVector Vertex2;
-
-	inline void GetBarycentricCoordinates(const FVector& Point, float& OutU, float& OutV, float& OutW) const
-	{
-		FVector Edge0 = Vertex1 - Vertex0;
-		FVector Edge1 = Vertex2 - Vertex0;
-		FVector Edge2 = Point - Vertex0;
-
-		float Dot00 = FVector::Dot(Edge0, Edge0);
-		float Dot01 = FVector::Dot(Edge0, Edge1);
-		float Dot02 = FVector::Dot(Edge0, Edge2);
-		float Dot11 = FVector::Dot(Edge1, Edge1);
-		float Dot12 = FVector::Dot(Edge1, Edge2);
-		float Denom = Dot00 * Dot11 - Dot01 * Dot01;
-		if (Denom == 0.f)
-		{
-			OutU = 0.f;
-			OutV = 0.f;
-			OutW = 0.f;
-			return;
-		}
-
-		float InvDenom = 1.f / Denom;
-		OutU = (Dot11 * Dot02 - Dot01 * Dot12) * InvDenom;
-		OutV = (Dot00 * Dot12 - Dot01 * Dot02) * InvDenom;
-		OutW = 1.f - OutU - OutV;
-	}
-
-	inline FVector GetNormal() const
-	{
-		FVector Edge0 = Vertex1 - Vertex0;
-		FVector Edge1 = Vertex2 - Vertex1;
-		FVector Normal = FVector::Cross(Edge0, Edge1);
-
-		return Normal.Normalized();
-	}
-
-	inline bool IsInside(const FVector& Point) const
-	{
-		FVector Edge0 = Vertex1 - Vertex0;
-		FVector Edge1 = Vertex2 - Vertex1;
-		FVector Edge2 = Vertex0 - Vertex2;
-
-		FVector C0 = Point - Vertex0;
-		FVector C1 = Point - Vertex1;
-		FVector C2 = Point - Vertex2;
-
-		FVector Normal = FVector::Cross(Edge0, Edge1);
-
-		float Dot0 = FVector::Dot(Normal, FVector::Cross(Edge0, C0));
-		float Dot1 = FVector::Dot(Normal, FVector::Cross(Edge1, C1));
-		float Dot2 = FVector::Dot(Normal, FVector::Cross(Edge2, C2));
-
-		return (Dot0 >= 0.f) && (Dot1 >= 0.f) && (Dot2 >= 0.f);
-	}
-};
 
 struct FLandscapeLayer
 {
@@ -272,72 +209,4 @@ private:
 	FLandscapeLayer Layers[MaxLayerCount];
 	int32 WeightDebugLayerIndex = INDEX_NONE;
 	UMaterial* LandscapeMaterial = nullptr;
-};
-
-struct FLandscapePhysicsSetup
-{
-	physx::PxFilterData FilterData;
-	TArray<physx::PxHeightFieldSample> Samples;
-	float HeightScale = 0.01f;
-	float RowSampleScale = 1.f;
-	float ColumnSampleScale = 1.f;
-	uint32 RowCount = 0;
-	uint32 ColumnCount = 0;
-	FVector GeometryPosition = FVector::ZeroVector;
-};
-
-struct FLandscapePhysicsInstance
-{
-	physx::PxRigidStatic* Actor = nullptr;
-
-	bool Init(const FLandscapePhysicsSetup& Setup, FPhysScene& Scene);
-	void Term();
-};
-
-UCLASS()
-class ULandscapeHeightfieldCollisionComponent : public UPrimitiveComponent
-{
-	GENERATED_BODY()
-
-public:
-	ULandscapeHeightfieldCollisionComponent();
-
-
-	void SetSectionBase(int32 X, int32 Y);
-
-	inline int32 GetSectionBaseX() const
-	{
-		return SectionBaseX;
-	}
-
-	inline int32 GetSectionBaseY() const
-	{
-		return SectionBaseY;
-	}
-
-	void SetCollisionSizeQuads(int32 InComponentSizeQuads);
-
-	inline int32 GetCollisionSizeQuads() const
-	{
-		return CollisionSizeQuads;
-	}
-
-	// NavMesh를 위한 Geometry Export
-	virtual FBox CalcLocalBounds() const override;
-	bool DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const override;
-
-protected:
-	bool ShouldCreatePhysicsState() const override;
-	bool OnCreatePhysicsState() override;
-	void OnDestroyPhysicsState() override;
-
-private:
-	UPROPERTY()
-	int32 SectionBaseX = 0;
-
-	UPROPERTY()
-	int32 SectionBaseY = 0;
-
-	UPROPERTY()
-	int32 CollisionSizeQuads = 0;
 };

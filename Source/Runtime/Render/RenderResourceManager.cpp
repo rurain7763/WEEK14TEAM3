@@ -52,6 +52,7 @@ constexpr FPipelineTableEntry PipelineTable[] =
         {EPSOType::DOF_Background, "EngineResources/Shaders/DOF_Background.hlsl", EPrimitiveTopology::TriangleList, ERasterizerState::SolidNone, EBlendState::Opaque, EDepthStencilState::Disabled},
         {EPSOType::DOF_Finalize, "EngineResources/Shaders/DOF_Finalize.hlsl", EPrimitiveTopology::TriangleList, ERasterizerState::SolidNone, EBlendState::Opaque, EDepthStencilState::Disabled},
         {EPSOType::Landscape, "EngineResources/Shaders/LandscapeLit.hlsl", EPrimitiveTopology::TriangleList, ERasterizerState::SolidBack, EBlendState::Opaque, EDepthStencilState::Default},
+        {EPSOType::LandscapeLODVisualization, "EngineResources/Shaders/LandscapeLODVisualization.hlsl", EPrimitiveTopology::TriangleList, ERasterizerState::SolidBack, EBlendState::Opaque, EDepthStencilState::PrepassReadOnly},
 };
 
 static_assert(sizeof(PipelineTable) / sizeof(PipelineTable[0]) == static_cast<size_t>(EPSOType::Count));
@@ -178,13 +179,20 @@ void FRenderResourceManager::ScanShaders(const fs::path& ShaderRoot)
 
 		// 키는 지금까지처럼 엔진 상대 경로로 둔다.
 		FString Path = FPaths::ToUtf8(Entry.path().lexically_relative(FPaths::EngineDir()));
+
 		// 메시를 그리는 셰이더는 VertexFactory.hlsli를 통해 정점을 받으므로 정점 타입마다 변형을 만든다
 		if (Path == "EngineResources/Shaders/LandscapeLit.hlsl")
+		{
 			CompileLandscapeVertexFactoryVariants(Path, Path, nullptr);
+		}
 		else if (Source.find("VertexFactory.hlsli") != std::string::npos)
+		{
 			CompileVertexFactoryVariants(Path, Path, nullptr);
+		}
 		else
+		{
 			LoadOrCompileShader(Path);
+		}
 	}
 }
 
