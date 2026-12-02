@@ -184,6 +184,7 @@ void FSceneRenderer::InitViews(FRenderer* Renderer, const FSceneRenderOptions& O
 
 	CachedViewContext.bShowSkeletalMesh = Options.bShowSkeletalMesh;
 	CachedViewContext.bShowParticles = Options.bShowParticles;
+	CachedViewContext.bShowNavigation = Options.bShowNavigation;
 
 	// 게임 쪽(파티클 LOD 등)이 다음 Tick에서 카메라 거리를 알 수 있게 남긴다
 	World->AddRenderedViewLocation(View.ViewLocation);
@@ -1103,6 +1104,7 @@ void FSceneRenderer::GatherRenderPackets(FScene& Scene, FSceneRenderData& Data,
 				{
 					FPrimitiveSceneProxy* Proxy = VisibleProxies[VisibleIndex];   // 읽기만
 					if (!Proxy->IsVisible()) continue;
+					if (!Proxy->IsShownInView(View)) continue;
 
 					UStaticMesh* Mesh = Proxy->GetMesh();
 					if (!Mesh)
@@ -1177,6 +1179,8 @@ void FSceneRenderer::GatherRenderPackets(FScene& Scene, FSceneRenderData& Data,
 					continue;
 
 				if (Proxy->IsSkinned() && !View.bShowSkeletalMesh)
+					continue;
+				if (!Proxy->IsShownInView(View))
 					continue;
 
 				const int32 FirstNew = RenderQueue.Num();

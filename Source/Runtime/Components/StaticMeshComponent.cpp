@@ -4,11 +4,48 @@
 #include "Render/RenderCommand.h"
 
 #include "Engine/PrimitiveSceneProxy.h"
+#include "NavigationSystem/RecastGeometryExport.h"
 
 // StaticMesh 컴포넌트를 초기화한다.
 UStaticMeshComponent::UStaticMeshComponent()
 {
 	StaticMesh = UAssetManager::GetAssetByPath<UStaticMesh>("Cube");
+	bHasCustomNavigableGeometry = EHasCustomNavigableGeometry::Yes;
+}
+
+bool UStaticMeshComponent::DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const
+{
+	const FStaticMeshData* MeshData = GetMeshData();
+	if (MeshData == nullptr || MeshData->Vertices.Num() == 0 || MeshData->Indices.Num() == 0)
+	{
+		return false;
+	}
+
+	// 렌더 정점(FVertex)에서 위치만, uint32 인덱스는 int32로 옮긴다
+	TArray<FVector> Positions;
+	Positions.Reserve(MeshData->Vertices.Num());
+	for (const FVertex& Vertex : MeshData->Vertices)
+	{
+		Positions.Add(Vertex.Position);
+	}
+
+	TArray<int32> Indices;
+	Indices.Reserve(MeshData->Indices.Num());
+	for (const uint32 Index : MeshData->Indices)
+	{
+		Indices.Add(static_cast<int32>(Index));
+	}
+
+	GeomExport.ExportCustomMesh(Positions.GetData(), Positions.Num(), Indices.GetData(), Indices.Num(), GetNavigableGeometryTransform());
+
+	// 기본 지오메트리(충돌 형상) export는 하지 않는다
+	return false;
+}
+
+bool UStaticMeshComponent::IsNavigationRelevant() const
+{
+	// 에디터 시각화 아이콘은 월드 지오메트리가 아니다
+	return StaticMesh != nullptr && !bEditorIcon && Super::IsNavigationRelevant();
 }
 
 UStaticMeshComponent::~UStaticMeshComponent()
@@ -26,6 +63,8 @@ void UStaticMeshComponent::PostEditChangeProperty(const FProperty& Property)
 	{
 		MarkRenderStateDirty();
 		RecreatePhysicsState();
+		// 메시가 바뀌면 내보낼 삼각형과 바운드가 달라진다
+		UpdateNavigationRelevancy();
 	}
 }
 
@@ -46,6 +85,8 @@ void UStaticMeshComponent::SetStaticMesh(UStaticMesh* InStaticMesh)
 	MarkRenderStateDirty();
 	OnTransformDirty();
 	RecreatePhysicsState();
+	// 메시가 바뀌면 내보낼 삼각형과 바운드가 달라진다
+	UpdateNavigationRelevancy();
 }
 
 int32 UStaticMeshComponent::GetNumMaterials() const

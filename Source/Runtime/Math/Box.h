@@ -5,6 +5,48 @@ struct FBox
 	FVector Min;
 	FVector Max;
 
+	FBox(bool bZeroBox = true)
+	{
+		if (bZeroBox)
+		{
+			Min = FVector(0);
+			Max = FVector(0);
+		}
+		else
+		{
+			Min = FVector(FLT_MAX);
+			Max = FVector(-FLT_MAX);
+		}
+	}
+
+	FBox(const FVector& InMin, const FVector& InMax)
+	    : Min(InMin), Max(InMax)
+	{
+	}
+
+	bool IsValid() const
+	{
+		return Min.X <= Max.X && Min.Y <= Max.Y && Min.Z <= Max.Z;
+	}
+
+	FBox& operator+=(const FVector& Point)
+	{
+		Min.X = std::min(Min.X, Point.X);
+		Min.Y = std::min(Min.Y, Point.Y);
+		Min.Z = std::min(Min.Z, Point.Z);
+
+		Max.X = std::max(Max.X, Point.X);
+		Max.Y = std::max(Max.Y, Point.Y);
+		Max.Z = std::max(Max.Z, Point.Z);
+		return *this;
+	}
+
+	FBox& operator+=(const FBox& Other)
+	{
+		Expand(Other);
+		return *this;
+	}
+
 	FBox GetWorldAABB(const FMatrix& M) const
 	{
 		FVectorRegister Minreg = VectorSIMD::LoadFloat3(&Min.X);

@@ -30,6 +30,11 @@ public:
 
 	void SubmitToRenderQueue(FRenderQueue& RenderQueue, const FViewContext& ViewContext) override;
 
+	// ---- INavRelevantInterface ----
+	// UE는 BodySetup 충돌 형상을 내보낸다. 과제 요구대로 LOD 0 렌더 메시를 직접 내보낸다.
+	virtual bool DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const override;
+	virtual bool IsNavigationRelevant() const override;
+
 	bool IsEditorIcon() const { return bEditorIcon; }
 	void SetEditorIcon(bool IsEditorIcon) { bEditorIcon = IsEditorIcon; }
 

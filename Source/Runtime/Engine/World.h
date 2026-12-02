@@ -23,6 +23,7 @@
 
 class ULevel;
 class FLineBatcher;
+class UNavigationSystemBase;
 class UBillboardComponent;
 class APawn;
 class APlayerController;
@@ -51,6 +52,12 @@ public:
 	// UE의 UWorld::LineBatcher와 같은 자리이고 UE에서도 public 멤버다.
 	// UE는 선을 쌓아 두면 씬과 함께 그려지지만, 이 엔진은 쓰는 쪽이 BeginFrame, Add..., OnRender 순서로 직접 그린다.
 	TUniquePtr<FLineBatcher> LineBatcher;
+
+	// UE: UWorld::GetNavigationSystem / SetNavigationSystem
+	UNavigationSystemBase* GetNavigationSystem() const { return NavigationSystem; }
+	// 이전 내비 시스템은 CleanUp 후 지운다
+	void SetNavigationSystem(UNavigationSystemBase* InNavigationSystem);
+
 	/*UPrimitiveComponent* SpawnPrimitive(FClass* Class);*/
 	AActor* DuplicateActor(AActor* Source);
 	AActor* SpawnActor(UClass* Class, FName InName = NAME_None, const FTransform* Transform = nullptr);
@@ -170,6 +177,11 @@ public:
 	// Slomo-hitstop
 	float GetEffectiveTimeDilation() const;
 	void StartHitStop(float Duration, float Dilation);
+	// UE: AWorldSettings → GameMode의 PlayerControllerClass. Kurisu는 GameMode가 없어 씬(월드)에 클래스 이름을 저장한다.
+	// 비어 있거나 찾지 못하면 AMyPlayerController를 쓴다. 예: "ATopDownPlayerController"
+	UPROPERTY()
+	FString PlayerControllerClass;
+
 	// UE AWorldSettings::TimeDilation. 게임 시간(액터 Tick·물리) 배율. 1이면 실제 속도.
 	void SetGlobalTimeDilation(float Dilation) { GlobalTimeDilation = Dilation < MinTimeDilation ? MinTimeDilation : (Dilation > MaxTimeDilation ? MaxTimeDilation : Dilation); }
 	float GetGlobalTimeDilation() const { return GlobalTimeDilation; }
@@ -206,6 +218,10 @@ private:
 	// 다른 월드 멤버보다 나중에 파괴되도록 먼저 선언한다.
 	TUniquePtr<FPhysScene> PhysicsScene;
 	TUniquePtr<FClothScene> ClothScene;
+
+	// 이 월드의 내비 시스템. Init에서 만들고 소멸자에서 지운다.
+	// UPROPERTY가 아니므로 PIE 복제 때 원본 포인터를 복사하지 않고, PIE 월드는 Init에서 자기 것을 만든다.
+	UNavigationSystemBase* NavigationSystem = nullptr;
 
 	struct FRegisteredClothSection
 	{

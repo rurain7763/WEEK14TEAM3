@@ -8,6 +8,7 @@
 
 UMeshComponent::UMeshComponent()
 {
+	bCanEverAffectNavigation = true;
 }
 
 UMeshComponent::~UMeshComponent()

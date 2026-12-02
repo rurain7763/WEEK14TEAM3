@@ -11,6 +11,7 @@
 #include "imgui_internal.h"
 
 #include "Core/StatOverlay.h"
+#include "Editor/Settings/EditorSettings.h"
 #include "Core/Stats/LightweightStats.h"
 #include "Render/RenderCommand.h"
 
@@ -92,6 +93,12 @@ void FViewportsPanel::Tick(float DeltaTime)
 		else if (FInputSystem::IsKeyPressed(EKeyCode::R))
 		{
 			Gizmo->SetMode(EGizmoMode::Scale);
+		}
+		else if (FInputSystem::IsKeyPressed(EKeyCode::P) && EditorSettings)
+		{
+			// UE: P 키로 NavMesh 표시를 켜고 끈다
+			auto& Settings = EditorSettings->GetMutableSettings();
+			Settings.bShowNavigation = !Settings.bShowNavigation;
 		}
 		else if (FInputSystem::IsKeyPressed(EKeyCode::Space))
 		{

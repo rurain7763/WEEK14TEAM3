@@ -9,6 +9,7 @@
 #include "Collision/CollisionTypes.h"
 #include "Core/Delegate/Delegate.h"
 #include "Physics/BodyInstance.h"
+#include "NavigationSystem/NavRelevantInterface.h"
 #include "PrimitiveComponent.generated.h"
 
 class FPrimitiveSceneProxy;
@@ -36,7 +37,7 @@ enum class EPrimitiveType
 };
 
 UCLASS()
-class UPrimitiveComponent : public USceneComponent
+class UPrimitiveComponent : public USceneComponent, public INavRelevantInterface
 {
 	GENERATED_BODY()
 
@@ -123,6 +124,9 @@ public:
 	void SetVisible(bool bInVisible) { SetVisibility(bInVisible); }
 
 	virtual bool LineTraceComponent(const FRay& WorldRay, FHitResult& OutHit);
+	// 이동 · 카메라가 쓰는 CPU 스윕(UWorld::SweepSingle, 렌더 프록시 AABB 기준)에 막히는 물체로 들어가는가.
+	// 그 스윕은 충돌 설정을 보지 않으므로, 넓은 영역을 덮는 디버그 그리기(NavMesh 등)는 false로 빠진다.
+	virtual bool BlocksCPUSweep() const { return true; }
 	virtual bool LineTraceComponentLocal(const FRay& LocalRay, float& OutT);
 	virtual FBox CalcLocalBounds() const override
 	{
@@ -177,7 +181,17 @@ public:
 	void DispatchHit(UPrimitiveComponent* OtherComp);
 	void DispatchHit(UPrimitiveComponent* OtherComp, const FVector& NormalImpulse, const FHitResult& Hit);
 
+	// ---- INavRelevantInterface ----
+	virtual FBox GetNavigationBounds() const override;
+	virtual FTransform GetNavigableGeometryTransform() const override;
+	virtual EHasCustomNavigableGeometry::Type HasCustomNavigableGeometry() const override { return bHasCustomNavigableGeometry; }
+	virtual bool DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const override { return true; }
+	virtual bool IsNavigationRelevant() const override;
+
 protected:
+	// UE: UPrimitiveComponent::bHasCustomNavigableGeometry. UStaticMeshComponent는 Yes.
+	EHasCustomNavigableGeometry::Type bHasCustomNavigableGeometry = EHasCustomNavigableGeometry::No;
+
 	virtual bool ShouldCreatePhysicsState() const override;
 	virtual bool OnCreatePhysicsState() override;
 	virtual void OnDestroyPhysicsState() override;
@@ -185,6 +199,12 @@ protected:
 	bool bUseDefaultCollision = false;
 	UPROPERTY(EditAnywhere)
 	FBodyInstance BodyInstance;
+	// UE: UStaticMeshComponent::OnCreatePhysicsState/OnDestroyPhysicsState에서 하는 일.
+	// Kurisu 에디터 월드에는 물리 상태가 없으므로 충돌 설정 · 메시가 바뀌는 곳에서 직접 부른다.
+	void UpdateNavigationRelevancy();
+
+	// 등록 · 해제 시 내비 시스템에 알린다 (UE와 같은 자리)
+	virtual void OnRegister() override;
 	virtual void OnUnregister() override;
 	TArray<FOverlapInfo> OverlapInfos;
 

@@ -259,7 +259,9 @@ void AActor::Serialize(FStructuredArchive::FRecord Record)
 				continue;
 			}
 
-			Component = AddComponent(ComponentClass, FName(Name));
+			// 저장된 값을 읽기 전에 등록되면 충돌 · 트랜스폼 같은 등록 때의 판단(내비 관련 여부, 물리 바디)이 기본값으로 정해진다.
+			// 만들기만 하고, 등록은 다 읽은 뒤 호출한 쪽(RegisterAllComponents)이 한다.
+			Component = AddComponent(ComponentClass, FName(Name), /*bDeferredRegister*/ true);
 		}
 
 		if (!Component || Component->GetClass() != FindClass(ClassName))
@@ -302,7 +304,7 @@ void AActor::Serialize(FStructuredArchive::FRecord Record)
 	// 옛 씬: 액터에 직접 저장된 스크립트 경로를 컴포넌트로 옮긴다.
 	if (Ar.IsLoading() && !ScriptPath.empty())
 	{
-		if (UScriptComponent* Script = Cast<UScriptComponent>(AddComponent(UScriptComponent::StaticClass(), FName("None"))))
+		if (UScriptComponent* Script = Cast<UScriptComponent>(AddComponent(UScriptComponent::StaticClass(), FName("None"), /*bDeferredRegister*/ true)))
 		{
 			Script->SetScriptPath(ScriptPath);
 			KRS_LOG(Info, "[Lua] {} : moved legacy script path to {} ({})", GetName(), Script->GetName(), Script->GetScriptPath());
@@ -386,7 +388,7 @@ bool AActor::Destroy()
 	return World->DestroyActor(this);
 }
 
-UActorComponent* AActor::AddComponent(UClass* ComponentClass, FName Name)
+UActorComponent* AActor::AddComponent(UClass* ComponentClass, FName Name, bool bDeferredRegister)
 {
 	if (!ComponentClass || !ComponentClass->IsChildOf(UActorComponent::StaticClass()))
 	{
@@ -414,7 +416,10 @@ UActorComponent* AActor::AddComponent(UClass* ComponentClass, FName Name)
 
 	NewComponent->SetOwner(this);
 	Components.Add(NewComponent);
-	NewComponent->RegisterComponent();
+	if (!bDeferredRegister)
+	{
+		NewComponent->RegisterComponent();
+	}
 
 	return NewComponent;
 }
@@ -479,6 +484,8 @@ void AActor::RegisterAllComponents()
 		if (Component && !Component->IsRegistered())
 			Component->RegisterComponentWithWorld(World);
 	}
+
+	PostRegisterAllComponents();
 }
 
 void AActor::UnregisterAllComponents()
@@ -488,6 +495,8 @@ void AActor::UnregisterAllComponents()
 		if (Component && Component->IsRegistered())
 			Component->UnregisterComponent();
 	}
+
+	PostUnregisterAllComponents();
 }
 
 bool AActor::TryGetActorBounds(FBox& OutBounds) const

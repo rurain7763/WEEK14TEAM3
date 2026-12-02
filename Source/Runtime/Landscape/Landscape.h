@@ -108,6 +108,7 @@ public:
 
 	void Serialize(FStructuredArchive::FRecord Record) override;
 	void PostDuplicate(bool bDuplicateForPIE) override;
+	void PostEditChangeProperty(const FProperty& Property) override;
 
 	bool Import(const std::filesystem::path& InHeightMapPath);
 	bool ImportHeightMapPng(const std::filesystem::path& InHeightMapPath);
@@ -298,6 +299,9 @@ class ULandscapeHeightfieldCollisionComponent : public UPrimitiveComponent
 	GENERATED_BODY()
 
 public:
+	ULandscapeHeightfieldCollisionComponent();
+
+
 	void SetSectionBase(int32 X, int32 Y);
 
 	inline int32 GetSectionBaseX() const
@@ -316,6 +320,10 @@ public:
 	{
 		return CollisionSizeQuads;
 	}
+
+	// NavMesh를 위한 Geometry Export
+	virtual FBox CalcLocalBounds() const override;
+	bool DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const override;
 
 protected:
 	bool ShouldCreatePhysicsState() const override;

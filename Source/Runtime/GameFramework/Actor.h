@@ -56,7 +56,9 @@ public:
 	// xx삭제 예정
 	friend class UWorld;
 
-	UActorComponent* AddComponent(UClass* ComponentClass, FName Name);
+	// bDeferredRegister가 true면 만들기만 하고 등록하지 않는다. 값을 다 채운 뒤 호출한 쪽이
+	// RegisterComponent / RegisterAllComponents로 등록한다. (UE: AddComponentByClass의 bDeferredFinish → FinishAddComponent)
+	UActorComponent* AddComponent(UClass* ComponentClass, FName Name, bool bDeferredRegister = false);
 	void DestroyComponent(UActorComponent* Component);
 
 	// bCanEverTick이 켜진 액터·컴포넌트의 Tick 함수만 World의 FTickTaskManager에 등록하거나 해제한다.
@@ -72,6 +74,15 @@ public:
 	virtual void RegisterAllComponents();
 	// Parameter : 바로 다시 Register 할껀지
 	virtual void UnregisterAllComponents();
+
+	// UE: 모든 컴포넌트가 월드에 등록된 직후 / 해제된 직후에 불린다 (스폰, 씬 로드, 복제, 삭제)
+	virtual void PostRegisterAllComponents() {}
+	virtual void PostUnregisterAllComponents() {}
+
+	// UE: 에디터에서 액터를 옮긴 뒤 불린다. 기즈모로 끄는 동안은 매 프레임 bFinished = false,
+	// 마우스를 뗄 때 · 디테일 패널에서 값을 바꿀 때 · 되돌리기 할 때 bFinished = true로 한 번 불린다.
+	// 무거운 갱신(NavMesh 재빌드 등)은 bFinished일 때만 한다.
+	virtual void PostEditMove(bool bFinished) {}
 
 	// Lua 스크립트는 UScriptComponent가 맡는다. 액터 하나에 여러 개를 붙일 수 있다.
 	// 옛 씬(액터에 절대 경로 하나를 저장하던 형식)을 읽기 위한 자리. 로드 직후 UScriptComponent로 옮기고 비운다.

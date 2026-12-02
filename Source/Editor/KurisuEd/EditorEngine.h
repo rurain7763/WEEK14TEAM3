@@ -1,5 +1,6 @@
 #pragma once
 
+#include "NavigationSystem/NavigationSystemBase.h"
 #include "Engine/Engine.h"
 #include "Core/Window.h"
 #include "Core/Types.h"
@@ -171,6 +172,10 @@ private:
 	bool GetPIECaptureScreenRect(int32& OutLeft, int32& OutTop, int32& OutRight, int32& OutBottom) const;
 	// 커서를 영역에 가두고 중앙으로 옮긴다. 영역이 없으면 false
 	bool RecenterPIEMouseCapture();
+	// 커서를 PIE 영역에 가두기만 하고 중앙으로 옮기지 않는다 (bShowMouseCursor 모드)
+	bool ClipPIEMouseCapture();
+	// PIE 플레이어 컨트롤러가 커서를 보이게 원하는가 (APlayerController::bShowMouseCursor)
+	bool WantsPIEMouseCursor() const;
 
 	// 별도 PIE 창(New Editor Window)을 만들고 정리한다.
 	bool CreatePIEWindow();
@@ -279,8 +284,13 @@ private:
 		float StartLightRadius = 0.0f;
 	};
 
+	// 기즈모로 끈 액터들에 PostEditMove(bFinished)를 알린다
+	void NotifyGizmoDragActorsMoved(const TArray<FGizmoDragEntry>& Entries, bool bFinished);
+
 	FEditorUndoHistory UndoHistory;
 	bool bTrackingGizmoDrag = false;
+	// 기즈모로 끄는 동안 내비 갱신을 잠근다 (UE: ENavigationLockReason::ContinuousEditorMove)
+	TUniquePtr<FNavigationLockContext> GizmoDragNavLock;
 	EGizmoMode GizmoDragMode = EGizmoMode::Location;
 	FVector GizmoDragPrimaryStartWorldLoc = FVector(0, 0, 0);
 	FQuat GizmoDragPrimaryStartWorldQuat = FQuat::Identity();
@@ -298,6 +308,8 @@ private:
 	FString PendingThumbnailScene;
 
 	bool bGameMouseCaptured = false;
+	// 캡처 중 ShowCursor(FALSE)로 숨겼는가. 커서 모드에서는 숨기지 않는다
+	bool bPIECursorHidden = false;
 	// PIE 시작 / SIE → 게임 복귀 시 다음 입력 틱에서 자동 캡처 (UE bCaptureMouseOnLaunch)
 	bool bPendingPIEMouseCapture = false;
 	// 캡처 중 커서를 되돌려 놓는 화면 좌표

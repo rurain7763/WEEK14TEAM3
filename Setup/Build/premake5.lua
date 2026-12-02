@@ -69,6 +69,7 @@ IncludeDir["DDSLoader"] = ProjectRoot .. "/Source/ThirdParty/DDSLoader"
 IncludeDir["lua"]   = ProjectRoot .. "/Source/ThirdParty/lua/src"
 IncludeDir["sol2"]  = ProjectRoot .. "/Source/ThirdParty/sol2/include"
 IncludeDir["miniaudio"]  = ProjectRoot .. "/Source/ThirdParty/miniaudio"
+IncludeDir["Recast"] = ProjectRoot .. "/Source/ThirdParty/recastnavigation"
 
 -- CPU-only PhysX 4.1.2 (the study guide's 4.1 branch). Core/Cooking are DLLs.
 local PhysXSdkRoot = path.join(ProjectRoot, "Source/ThirdParty/PhysX")
@@ -197,6 +198,25 @@ end
 HeaderTool = '"' .. ProjectRelative(ProjectRoot .. '/Build/Bin/' .. outputdir .. '/KurisuHeaderTool.exe') .. '"'
 GeneratedDir = ProjectRelative(ProjectRoot .. "/Build/Generated")
 
+-- 게임 프로젝트 코드 (UE의 <Project>/Source/<Project>). 엔진(Source/Runtime)과 폴더를 나눠 둔다.
+-- 엔진 lib에는 넣지 않고 에디터와 게임 exe가 직접 컴파일한다. 두 exe 모두 씬에서 이 UClass들을 읽어야 한다.
+GameProjectName = "DefaultProject"
+GameProjectSource = ProjectRoot .. "/" .. GameProjectName .. "/Source/" .. GameProjectName
+
+function ConfigureGameProjectModule()
+	files
+	{
+		GameProjectSource .. "/**.h",
+		GameProjectSource .. "/**.cpp",
+	}
+	includedirs
+	{
+		GameProjectSource,                               -- "TopDown/TopDownCharacter.h"
+		GeneratedDir .. "/" .. GameProjectName,
+	}
+	prebuildcommands { HeaderTool .. ' ' .. GameProjectName .. ' "' .. GeneratedDir .. '/' .. GameProjectName .. '" "' .. GameProjectSource .. '"' }
+end
+
 project "KurisuHeaderTool"
 	location (ProjectRoot .. "/Build/Projects")
 	kind     "ConsoleApp"
@@ -226,6 +246,11 @@ project "KurisuEngine"
 		ProjectRoot .. "/Source/Runtime/**.cpp",
 		"%{IncludeDir.DDSLoader}/*.h",
 		"%{IncludeDir.DDSLoader}/*.cpp",
+		"%{IncludeDir.Recast}/Recast/Include/*.h", "%{IncludeDir.Recast}/Recast/Source/*.cpp",
+		"%{IncludeDir.Recast}/Detour/Include/*.h", "%{IncludeDir.Recast}/Detour/Source/*.cpp",
+		"%{IncludeDir.Recast}/DebugUtils/Include/*.h", "%{IncludeDir.Recast}/DebugUtils/Source/*.cpp",
+		"%{IncludeDir.Recast}/DetourCrowd/Include/*.h", "%{IncludeDir.Recast}/DetourCrowd/Source/*.cpp",
+		"%{IncludeDir.Recast}/DetourTileCache/Include/*.h", "%{IncludeDir.Recast}/DetourTileCache/Source/*.cpp",
 	}
 
 	includedirs
@@ -238,6 +263,12 @@ project "KurisuEngine"
 		"%{IncludeDir.miniaudio}",
 		"%{IncludeDir.lua}",
 		"%{IncludeDir.sol2}",
+		-- Recast 소스는 "Recast.h"처럼 이름만 include하므로 모듈별 Include 폴더가 필요하다
+		"%{IncludeDir.Recast}/Recast/Include",
+		"%{IncludeDir.Recast}/Detour/Include",
+		"%{IncludeDir.Recast}/DebugUtils/Include",
+		"%{IncludeDir.Recast}/DetourCrowd/Include",
+		"%{IncludeDir.Recast}/DetourTileCache/Include",
 	}
 
 	-- Lua는 엔진에 포함한다. 인터프리터/컴파일러 실행 파일의 main은 제외한다.
@@ -250,6 +281,7 @@ project "KurisuEngine"
 		["Runtime/*"] = ProjectRoot .. "/Source/Runtime/**",
 		["ThirdParty/DDSLoader/*"] = "%{IncludeDir.DDSLoader}/**",
 		["ThirdParty/Lua/*"] = "%{IncludeDir.lua}/*",
+		["ThirdParty/recastnavigation/*"] = "%{IncludeDir.Recast}/**",
 	}
 	filter "files:**/lua/src/**.c"
 		compileas "C"
@@ -273,6 +305,10 @@ project "KurisuEngine"
 	filter {}
 
 	filter "files:**/Audio/MiniaudioImpl.cpp"
+		enablepch "Off"
+	filter {}
+
+	filter "files:**/recastnavigation/**.cpp"
 		enablepch "Off"
 	filter {}
 
@@ -314,9 +350,18 @@ project "KurisuEditor"
 		"%{IncludeDir.ImGuiNodeEditor}/*.cpp",
 		"%{IncludeDir.ImGuiNodeEditor}/*.inl",
 	}
+	includedirs
+	{
+		"%{IncludeDir.Recast}/Recast/Include",
+		"%{IncludeDir.Recast}/Detour/Include",
+		"%{IncludeDir.Recast}/DebugUtils/Include",
+		"%{IncludeDir.Recast}/DetourCrowd/Include",
+		"%{IncludeDir.Recast}/DetourTileCache/Include",
+	}
 	vpaths
 	{
 		["Editor/*"] = ProjectRoot .. "/Source/Editor/**",
+		[GameProjectName .. "/*"] = GameProjectSource .. "/**",
 		["Runtime/*"] = ProjectRoot .. "/Source/Runtime/**",
 		["ThirdParty/ImGui/*"] = "%{IncludeDir.ImGui}/**",
 		["ThirdParty/ImGuiNodeEditor/*"] = "%{IncludeDir.ImGuiNodeEditor}/**",
@@ -343,7 +388,8 @@ project "KurisuEditor"
 	-- game must finish first. Solution dependencies cannot be per-configuration,
 	-- so Debug editor builds also build the (small) game launcher.
 	dependson { "KurisuHeaderTool", "KurisuGame" }
-	prebuildcommands { HeaderTool .. ' Editor "' .. GeneratedDir .. '\\Editor" "' .. ProjectRelative(ProjectRoot .. '/Source/Editor') .. '"' }
+	prebuildcommands { HeaderTool .. ' Editor "' .. GeneratedDir .. '/Editor" "' .. ProjectRoot .. '/Source/Editor"' }
+	ConfigureGameProjectModule()
 
 	includedirs
 	{
@@ -392,6 +438,7 @@ function ConfigureGameRuntime()
 	pchsource (ProjectRoot .. "/Source/Game/GamePCH.cpp")
 
 	links { "KurisuEngine" }
+	ConfigureGameProjectModule()
 
 	-- 에디터와 같은 이유로 엔진 .obj를 직접 링크한다. 게임 코드는 라이트 액터 등을 직접 참조하지 않아 특히 빠지기 쉽다.
 
@@ -423,7 +470,7 @@ function ConfigureGameRuntime()
 	}
 end
 
--- The launcher is built from engine sources only, so it is an engine artifact.
+-- The launcher is built from engine sources plus the game project module (ConfigureGameProjectModule).
 -- Game packaging and the editor distribution both copy this one executable.
 project "KurisuGame"
 	ConfigureGameRuntime()
