@@ -22,6 +22,7 @@ public:
 	// 창은 숨겨진 채로 만들어진다. 초기화가 끝나면 Show()를 호출한다.
 	bool Create(HINSTANCE hInstance, int Width, int Height, const wchar_t* Title, bool bBorderless = false);
 	void Show();
+	void SetMouseCursorVisible(bool bVisible);
 	// Windows 기본 제목 표시줄을 없애고 창 전체를 클라이언트 영역으로 쓴다.
 	// 크기 조절 테두리, 끌어서 이동, 더블클릭 최대화, 화면 가장자리 스냅은 그대로 동작한다.
 	// 제목 표시줄은 UI가 직접 그리고, 끌 수 있는 곳은 HitTest로 알려준다.
@@ -67,6 +68,7 @@ public:
 	}
 
 private:
+	void RefreshMouseCursor() const;
 	LRESULT HitTestCustomFrame(HWND hWnd, LPARAM lParam) const;
 
 	bool bCustomTitleBar = false;
@@ -80,6 +82,7 @@ private:
 	bool bQuitOnClose = true;
 	bool bCloseRequested = false;
 	bool bReceivesWndProcHook = true;
+	bool bMouseCursorVisible = true;
 
 	HWND hWnd = nullptr;
 

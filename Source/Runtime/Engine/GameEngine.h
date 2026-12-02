@@ -27,7 +27,11 @@ public:
 	void Tick(float DeltaTime) override;
 	void PreExit() override;
 
+protected:
+	void PostLoadMap(FWorldContext& Context) override;
+
 private:
+	void UpdateMouseCursor(const UWorld* World);
 	void DispatchInput(FGameViewportClient& Viewport, float DeltaTime);
 	// 게임 뷰포트를 다시 그린다. UE의 UGameEngine::RedrawViewports에 해당한다.
 	void RedrawViewports(FGameViewportClient& Viewport);

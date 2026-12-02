@@ -127,6 +127,7 @@ bool FWindow::Create(HINSTANCE hInstance, int InWidth, int InHeight, const wchar
 	wc.lpfnWndProc = WndProc;
 	wc.hInstance = hInstance;
 	wc.lpszClassName = CLASS_NAME;
+	wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
 	wc.hIcon = BigIcon ? BigIcon : LoadIcon(hInstance, MAKEINTRESOURCE(IDI_ICON2));
 	RegisterClassW(&wc);
 
@@ -167,6 +168,27 @@ void FWindow::Show()
 	ShowWindow(hWnd, SW_SHOW);
 	UpdateWindow(hWnd);
 	SetForegroundWindow(hWnd);
+	RefreshMouseCursor();
+}
+
+void FWindow::SetMouseCursorVisible(bool bVisible)
+{
+	if (bMouseCursorVisible == bVisible)
+		return;
+
+	bMouseCursorVisible = bVisible;
+	RefreshMouseCursor();
+}
+
+void FWindow::RefreshMouseCursor() const
+{
+	POINT Cursor;
+	RECT ClientRect;
+	if (hWnd && IsWindowVisible(hWnd) && GetCursorPos(&Cursor) && WindowFromPoint(Cursor) == hWnd &&
+	    ScreenToClient(hWnd, &Cursor) && GetClientRect(hWnd, &ClientRect) && PtInRect(&ClientRect, Cursor))
+	{
+		SendMessageW(hWnd, WM_SETCURSOR, reinterpret_cast<WPARAM>(hWnd), MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+	}
 }
 
 void FWindow::EnableCustomTitleBar(FCaptionHitTest HitTest)
@@ -259,6 +281,14 @@ LRESULT FWindow::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam
 {
 	switch (msg)
 	{
+	case WM_SETCURSOR:
+		if (LOWORD(lParam) == HTCLIENT && !bMouseCursorVisible)
+		{
+			::SetCursor(nullptr);
+			return TRUE;
+		}
+		return DefWindowProc(hWnd, msg, wParam, lParam);
+
 	case WM_DPICHANGED:
 	{
 		const RECT* Suggested = reinterpret_cast<const RECT*>(lParam);
