@@ -123,19 +123,22 @@ public:
 struct FLandscapeConstants
 {
 	int32 LOD;
-	int32 LeftNeighborLOD;
-	int32 RightNeighborLOD;
-	float QuadSize;
+	float MorphAlpha;
+	float LeftNeighborLOD;
+	float RightNeighborLOD;
 
+	float QuadSize;
 	int32 ComponentSizeQuads;
 	float HeightMapScale;
 	int32 SectionBaseX;
-	int32 SectionBaseY;
 
+	int32 SectionBaseY;
 	int32 HeightMapWidth;
 	int32 HeightMapHeight;
-	int32 UpNeighborLOD;
-	int32 BotNeighborLOD;
+	float UpNeighborLOD;
+
+	float BotNeighborLOD;
+	int32 Padding[3];
 };
 
 struct FLandscapeVertexFactory : public FVertexFactory
