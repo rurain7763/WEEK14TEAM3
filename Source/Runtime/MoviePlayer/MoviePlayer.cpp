@@ -4,12 +4,15 @@
 #include "Core/CoreGlobals.h"
 #include "Input/InputSystem.h"
 #include "Core/Window.h"
+#include "Core/Windows/WindowsPlatformTime.h"
 #include "Engine/GameEngine.h"
 #include "Launch/LaunchEngineLoop.h"
 #include "Render/Swapchain.h"
 #include "UI/UIDrawList.h"
 #include "UI/UIRenderer.h"
 #include "UObject/CoreUObjectDelegates.h"
+#include <algorithm>
+#include <cmath>
 
 FDefaultGameMoviePlayer* GetMoviePlayer()
 {
@@ -80,9 +83,9 @@ void FDefaultGameMoviePlayer::OnPostLoadMap(UWorld* LoadedWorld)
 	if (!ActiveLoadingScreenAttributes.WidgetLoadingScreen)
 		return;
 
-	LoadingIsDone = true;
 	if (LoadedWorld)
 		WaitForMovieToFinish();
+	LoadingIsDone = true;
 
 	ActiveLoadingScreenAttributes = {};
 }
@@ -96,7 +99,10 @@ bool FDefaultGameMoviePlayer::PlayMovie()
 	LoadingScreenAttributes = {};
 	LoadingIsDone = false;
 	if (DrawLoadingScreen())
+	{
+		LastPlayTime = FPlatformTime::Seconds();
 		return true;
+	}
 
 	LoadingScreenAttributes = std::move(ActiveLoadingScreenAttributes);
 	ActiveLoadingScreenAttributes = {};
@@ -106,7 +112,10 @@ bool FDefaultGameMoviePlayer::PlayMovie()
 
 void FDefaultGameMoviePlayer::WaitForMovieToFinish()
 {
-	if (!ActiveLoadingScreenAttributes.bWaitForManualStop || IsEngineExitRequested())
+	const bool bWaitForManualStop = ActiveLoadingScreenAttributes.bWaitForManualStop;
+	const float MinimumDisplayTime = ActiveLoadingScreenAttributes.MinimumLoadingScreenDisplayTime;
+	const double MinimumDisplayEndTime = LastPlayTime + (std::isfinite(MinimumDisplayTime) ? MinimumDisplayTime : -1.0f);
+	if (IsEngineExitRequested() || (!bWaitForManualStop && FPlatformTime::Seconds() >= MinimumDisplayEndTime))
 		return;
 
 	FWindow* Window = EngineLoop->GetMainWindow();
@@ -159,10 +168,25 @@ void FDefaultGameMoviePlayer::WaitForMovieToFinish()
 		return true;
 	};
 
-	// Discard input queued during loading. Confirm on release so the key cannot repeat into gameplay.
+	// Keep the loading frame visible until the minimum has elapsed. Early input is discarded.
 	Window->ProcessMessage(bRunning, ConsumeInput);
-	if (bRunning && DrawLoadingScreen())
+	while (bRunning && !IsEngineExitRequested())
 	{
+		const double RemainingSeconds = MinimumDisplayEndTime - FPlatformTime::Seconds();
+		if (RemainingSeconds <= 0.0)
+			break;
+
+		const DWORD WaitMs = static_cast<DWORD>(std::ceil(std::min(RemainingSeconds * 1000.0, 100.0)));
+		MsgWaitForMultipleObjectsEx(0, nullptr, WaitMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+		Window->ProcessMessage(bRunning, ConsumeInput);
+	}
+
+	// Give the widget the completed state before accepting fresh confirmation input.
+	LoadingIsDone = true;
+	if (bWaitForManualStop && bRunning && !IsEngineExitRequested() && DrawLoadingScreen())
+	{
+		Window->ProcessMessage(bRunning, ConsumeInput);
+		// Confirm on release so the key cannot repeat into gameplay.
 		bAcceptInput = true;
 		while (bRunning && !bConfirmed && !IsEngineExitRequested())
 		{

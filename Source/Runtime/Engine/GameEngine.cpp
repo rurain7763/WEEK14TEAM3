@@ -7,6 +7,7 @@
 #include "Core/Stats/LightweightStats.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
+#include "GameFramework/PlayerController.h"
 #include "Input/InputSystem.h"
 #include "Input/GameKeyboardInput.h"
 #include "Render/RenderCommand.h"
@@ -117,6 +118,7 @@ void UGameEngine::Tick(float DeltaTime)
 	DispatchInput(Viewport, DeltaTime);
 
 	World->Tick(DeltaTime);
+	UpdateMouseCursor(World);
 	if (FAudioDevice* AudioDevice = GetMainAudioDevice())
 	{
 		if (APlayerController* PC = World->GetPlayerController())
@@ -131,6 +133,18 @@ void UGameEngine::Tick(float DeltaTime)
 	RedrawViewports(Viewport);
 	FStatRegistry::EndFrame();
 	PhysicsStats::GCounters.EndFrame();
+}
+
+void UGameEngine::PostLoadMap(FWorldContext& Context)
+{
+	Super::PostLoadMap(Context);
+	UpdateMouseCursor(Context.World());
+}
+
+void UGameEngine::UpdateMouseCursor(const UWorld* World)
+{
+	const APlayerController* PlayerController = World ? World->GetPlayerController() : nullptr;
+	GetEngineLoop().GetMainWindow()->SetMouseCursorVisible(!PlayerController || PlayerController->bShowMouseCursor);
 }
 
 void UGameEngine::DispatchInput(FGameViewportClient& Viewport, float DeltaTime)
