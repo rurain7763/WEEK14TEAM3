@@ -2142,6 +2142,25 @@ namespace
 		return Texture != nullptr || bPicked;
 	}
 
+	// Albedo와 같은 폴더에서 파일명에 _Normal이 붙은 텍스처를 불러온다.
+	UTexture2D* LoadLandscapeLayerNormal(const UTexture2D* Albedo)
+	{
+		if (!Albedo)
+			return nullptr;
+
+		const auto AlbedoPath = FPaths::FromUtf8(FAssetUtils::ResolveAssetFilePath(Albedo->GetPath()));
+		if (!AlbedoPath.has_extension())
+			return nullptr;
+
+		const auto NormalPath = AlbedoPath.parent_path() /
+		                        (AlbedoPath.stem().wstring() + L"_Normal" + AlbedoPath.extension().wstring());
+		std::error_code Error;
+		if (!std::filesystem::is_regular_file(NormalPath, Error))
+			return nullptr;
+
+		return UAssetManager::Get().LoadTexture(FAssetUtils::GetAssetKey(FPaths::ToUtf8(NormalPath)));
+	}
+
 	// 이름으로 가중치를 미리 볼 레이어를 고르거나 미리보기를 끈다.
 	void DrawLandscapeWeightDebug(ALandscapeActor& Landscape)
 	{
@@ -2257,7 +2276,11 @@ namespace
 				ImGui::TableSetColumnIndex(1);
 				ImGui::PushID("Albedo");
 				bChanged |= DrawTexturePicker(Layer.AlbedoTexture, "##Texture",
-				                              [&Landscape, LayerIndex](UTexture2D* Picked) { Landscape.SetLayerAlbedo(LayerIndex, Picked); });
+				                              [&Landscape, LayerIndex](UTexture2D* Picked) {
+					                              Landscape.SetLayerAlbedo(LayerIndex, Picked);
+					                              if (UTexture2D* Normal = LoadLandscapeLayerNormal(Picked))
+						                              Landscape.SetLayerNormal(LayerIndex, Normal);
+				                              });
 				ImGui::PopID();
 
 				ImGui::TableNextRow();
@@ -4525,7 +4548,7 @@ void FDetailsPanel::OnRender()
 				{
 					SelectComponent(PreviousSelection);
 					if (bImportPng)
-						MessageBoxW(GetActiveWindow(), L"Could not import the selected PNG. Use a PNG sized (64 * N + 1) x (64 * M + 1).", L"Import Heightmap PNG", MB_OK | MB_ICONERROR);
+						MessageBoxW(GetActiveWindow(), L"Could not import the selected PNG. Check its size ((64 * N + 1) x (64 * M + 1)) and make sure the file can be added to project content.", L"Import Heightmap PNG", MB_OK | MB_ICONERROR);
 					else
 						KRS_LOG(Warning, "Cannot import landscape test RAW: missing file or unexpected size");
 				}

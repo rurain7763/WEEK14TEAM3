@@ -186,7 +186,8 @@ public:
 
 	inline bool HasHeightMap() const
 	{
-		return HeightMapWidth != 0 && HeightMapHeight != 0;
+		return HeightMapWidth > 0 && HeightMapHeight > 0 &&
+		       static_cast<int64>(HeightMapWidth) * HeightMapHeight == HeightMap.Num();
 	}
 
 	float GetScaledHeightAtLocation(const FVector& WorldLocation) const;
@@ -261,6 +262,7 @@ private:
 	UPROPERTY()
 	int32 HeightMapHeight = 0;
 
+	FString HeightMapPngPath;
 	TArray<uint16> HeightMap;
 	TArray<ULandscapeComponent*> LandscapeComponents;
 	TUniquePtr<FTexture2D> HeightMapTexture;

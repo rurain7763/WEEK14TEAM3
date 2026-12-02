@@ -5,6 +5,7 @@
 #include "Asset/AssetManager.h"
 #include "Asset/AssetUtils.h"
 #include "Collision/Ray.h"
+#include "Core/EngineLog.h"
 #include "Core/Misc/Paths.h"
 #include "Core/Misc/ScopeExit.h"
 #include "Engine/World.h"
@@ -26,6 +27,30 @@ namespace
 {
 	constexpr int32 TestRawSize = 257;
 	constexpr int32 WeightmapPixelSize = 4;
+
+	// 프로젝트 PNG를 재사용하고 외부 PNG는 복사해서 콘텐츠 기준 경로를 반환한다.
+	FString StoreHeightMapPngInContent(const std::filesystem::path& Source)
+	{
+		const auto ContentDir = FPaths::ProjectContentDir();
+		std::error_code Error;
+		const auto Relative = std::filesystem::relative(Source, ContentDir, Error);
+		if (!Error && !Relative.empty() && *Relative.begin() != "..")
+			return FPaths::ToUtf8(Relative);
+
+		const std::filesystem::path Directory = "Landscape";
+		std::filesystem::create_directories(ContentDir / Directory, Error);
+		if (Error)
+			return {};
+
+		auto Destination = Directory / Source.filename();
+		for (int32 Suffix = 1; std::filesystem::exists(ContentDir / Destination, Error); ++Suffix)
+		{
+			Destination = Directory / (Source.stem().wstring() + L"_" + std::to_wstring(Suffix) + L".png");
+		}
+		if (Error || !std::filesystem::copy_file(Source, ContentDir / Destination, std::filesystem::copy_options::none, Error))
+			return {};
+		return FPaths::ToUtf8(Destination);
+	}
 
 	// 타일 크기 배수와 월드 단위당 반복 횟수 사이를 변환한다.
 	float ConvertLandscapeTileScale(float Value)
@@ -180,19 +205,45 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 
 	Super::Serialize(Record);
 
-	if (auto HeightMapSlot = Record.TryEnterField("HeightMap", true))
+	const bool bDuplicate = Ar.HasAnyPortFlags(EPropertyPortFlags::PPF_Duplicate);
+	if (auto PngSlot = Record.TryEnterField("HeightMapPng", bDuplicate || !HeightMapPngPath.empty()))
+		*PngSlot << HeightMapPngPath;
+
+	if (bDuplicate)
 	{
-		int32 HeightMapNum = HeightMap.Num();
-
-		auto HeightMapRecord = HeightMapSlot->EnterArray(HeightMapNum);
+		// 복제는 PNG를 다시 열지 않아도 현재 메모리의 샘플을 그대로 쓸 수 있다.
+		int32 SampleCount = HeightMap.Num();
+		Record << SA_VALUE("HeightMapSampleCount", SampleCount);
 		if (Ar.IsLoading())
+			HeightMap.SetNum(SampleCount);
+		if (SampleCount > 0)
+			Record.EnterField("HeightMapSamples").Serialize(HeightMap.GetData(), static_cast<uint64>(SampleCount) * sizeof(uint16));
+	}
+	else if (Ar.IsLoading() && !HeightMapPngPath.empty())
+	{
+		const auto Path = FPaths::ProjectContentDir() / FPaths::FromUtf8(HeightMapPngPath);
+		int32 Width = 0, Height = 0;
+		TArray<uint16> Samples = ImageLoader::LoadGrayscale16Png(Path, Width, Height);
+		// 저장된 컴포넌트는 임포트 당시의 해상도를 기준으로 샘플을 읽는다.
+		if (!Samples.IsEmpty() && Width == HeightMapWidth && Height == HeightMapHeight)
+			HeightMap = std::move(Samples);
+		else
+			KRS_LOG(Warning, "Cannot load landscape heightmap '{}': missing PNG or changed dimensions", HeightMapPngPath);
+	}
+	else if (HeightMapPngPath.empty())
+	{
+		if (auto RawSlot = Record.TryEnterField("HeightMapRawSamples", !HeightMap.IsEmpty()))
 		{
-			HeightMap.SetNum(HeightMapNum);
+			int32 SampleCount = HeightMap.Num();
+			auto Samples = RawSlot->EnterArray(SampleCount);
+			if (Ar.IsLoading())
+				HeightMap.SetNum(SampleCount);
+			for (int32 Index = 0; Index < SampleCount; ++Index)
+				Samples << HeightMap[Index];
 		}
-
-		for (int32 i = 0; i < HeightMapNum; i++)
+		else if (Ar.IsLoading() && HeightMapWidth > 0 && HeightMapHeight > 0)
 		{
-			HeightMapRecord << HeightMap[i];
+			KRS_LOG(Warning, "Landscape '{}' has no heightmap reference. Reimport the heightmap.", GetName());
 		}
 	}
 
@@ -287,6 +338,7 @@ bool ALandscapeActor::Import(const std::filesystem::path& InHeightMapPath)
 	if (!File.read(reinterpret_cast<char*>(Samples.GetData()), ByteCount))
 		return false;
 
+	HeightMapPngPath.clear();
 	ApplyHeightMap(std::move(Samples), TestRawSize, TestRawSize);
 	return true;
 }
@@ -300,6 +352,11 @@ bool ALandscapeActor::ImportHeightMapPng(const std::filesystem::path& InHeightMa
 	    (Width - 1) % ComponentSizeQuads != 0 || (Height - 1) % ComponentSizeQuads != 0)
 		return false;
 
+	FString PngPath = StoreHeightMapPngInContent(InHeightMapPath);
+	if (PngPath.empty())
+		return false;
+
+	HeightMapPngPath = std::move(PngPath);
 	ApplyHeightMap(std::move(Samples), Width, Height);
 	return true;
 }
@@ -741,6 +798,9 @@ void ALandscapeActor::SyncLandscapeMaterial()
 
 bool ALandscapeActor::TryGetSurfaceAtLocation(const FVector& WorldLocation, FLandscapeSurface& OutSurface) const
 {
+	if (!HasHeightMap())
+		return false;
+
 	FVector ActorLocation = GetActorLocation();
 	FVector2 Size = GetLandscapeSize();
 
@@ -1003,13 +1063,8 @@ bool ULandscapeHeightfieldCollisionComponent::ShouldCreatePhysicsState() const
 		return false;
 	}
 
-	AActor* Owner = GetOwner();
-	if (!Owner || !Owner->IsA<ALandscapeActor>())
-	{
-		return false;
-	}
-
-	return true;
+	const ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
+	return Landscape && Landscape->HasHeightMap();
 }
 
 bool ULandscapeHeightfieldCollisionComponent::OnCreatePhysicsState()
