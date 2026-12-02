@@ -7,6 +7,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Editor/KurisuEd/EditorDragDrop.h"
 #include "Engine/World.h"
+#include "Engine/Scene.h"
+#include "Landscape/LandscapeComponent.h"
 #include "GameFramework/Actor/SkeletalMeshActor.h"
 #include "imgui_internal.h"
 
@@ -553,6 +555,39 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 		               ? std::format("  Decal GPU {:.3f} ms (avg, max {:.3f})", DecalGPU->GetRecentAverageMs(), DecalGPU->GetMaxMs())
 		               : FString("  Decal GPU -"),
 		           ValueColor});
+	}
+
+	if (FStatOverlay::IsEnabled(EStatFlags::Landscape))
+	{
+		uint32 TotalChunks = 0;
+		if (UWorld* World = Client->GetWorld())
+		{
+			for (const FPrimitiveSceneProxy* Proxy : World->GetScene().PrimitiveSceneProxies)
+			{
+				if (Cast<ULandscapeComponent>(Proxy->GetComponent()))
+					++TotalChunks;
+			}
+		}
+
+		uint32 SubmittedDraws = 0;
+		uint64 SubmittedTriangles = 0;
+		const FRenderQueue& Queue = RenderData.RenderQueue;
+		for (int32 Index = 0; Index < Queue.Num(); ++Index)
+		{
+			const FRenderPacket& Packet = Queue[Index];
+			if (!Packet.Proxy || !Packet.VertexFactory || Packet.VertexFactory->GetType() != EVertexFactoryType::Landscape)
+				continue;
+
+			const uint64 TriangleCount = static_cast<uint64>(Packet.IndexCount / 3) *
+			                             std::max(Packet.InstanceCount, 1u);
+			++SubmittedDraws;
+			SubmittedTriangles += TriangleCount;
+		}
+
+		Lines.Add({"Landscape", TitleColor});
+		Lines.Add({std::format("  Draw Submissions: {}", SubmittedDraws), ValueColor});
+		Lines.Add({std::format("  Total Chunks: {}", TotalChunks), ValueColor});
+		Lines.Add({std::format("  Submitted Triangles: {}", SubmittedTriangles), ValueColor});
 	}
 
 	if (FStatOverlay::IsEnabled(EStatFlags::Skinning))
