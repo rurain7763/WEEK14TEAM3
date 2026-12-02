@@ -16,7 +16,9 @@
 #include "Render/RenderCommand.h"
 #include "Render/Texture2D.h"
 #include "UObject/UObjectGlobals.h"
+#include "NavigationSystem/RecastGeometryExport.h"
 #include <wincrypt.h>
+#include <Math/Box.h>
 
 #pragma comment(lib, "crypt32.lib")
 
@@ -241,6 +243,23 @@ void ALandscapeActor::PostDuplicate(bool bDuplicateForPIE)
 	Super::PostDuplicate(bDuplicateForPIE);
 	RegisterAllLandscapes();
 	SyncLandscapeMaterial();
+}
+
+void ALandscapeActor::PostEditChangeProperty(const FProperty& Property)
+{
+	Super::PostEditChangeProperty(Property);
+
+	// 높이 배율이 바뀌면 충돌 청크의 바운드(Z 범위)와 내보낼 삼각형이 모두 달라진다
+	if (Property.Name == "HeightMapScale")
+	{
+		for (UActorComponent* Component : GetComponents())
+		{
+			if (ULandscapeHeightfieldCollisionComponent* Collision = Cast<ULandscapeHeightfieldCollisionComponent>(Component))
+			{
+				Collision->UpdateNavigationData();
+			}
+		}
+	}
 }
 
 // 테스트 RAW에서 고정 크기의 16비트 높이 샘플을 읽는다.
@@ -892,6 +911,12 @@ void ALandscapeActor::EnsureHeightMapTexture()
 	HeightMapTexture = RenderCommand::CreateTexture2D(TexDesc, HeightMap.GetData());
 }
 
+ULandscapeHeightfieldCollisionComponent::ULandscapeHeightfieldCollisionComponent()
+{
+	bCanEverAffectNavigation = true;
+	bHasCustomNavigableGeometry = EHasCustomNavigableGeometry::Yes;
+}
+
 void ULandscapeHeightfieldCollisionComponent::SetSectionBase(int32 X, int32 Y)
 {
 	if (SectionBaseX == X && SectionBaseY == Y)
@@ -901,6 +926,87 @@ void ULandscapeHeightfieldCollisionComponent::SetSectionBase(int32 X, int32 Y)
 
 	SectionBaseX = X;
 	SectionBaseY = Y;
+}
+
+FBox ULandscapeHeightfieldCollisionComponent::CalcLocalBounds() const
+{
+	const ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
+	if (!Landscape || !Landscape->HasHeightMap() || CollisionSizeQuads <= 0)
+	{
+		return Super::CalcLocalBounds();
+	}
+
+	const int32 VertexCount = CollisionSizeQuads + 1;
+	const int32 Width = Landscape->GetHeightMapWidth();
+	float MinZ = FLT_MAX;
+	float MaxZ = -FLT_MAX;
+	for (int32 Row = 0; Row < VertexCount; ++Row)
+	{
+		for (int32 Column = 0; Column < VertexCount; ++Column)
+		{
+			const float Z = Landscape->GetScaledHeight((SectionBaseY + Row) * Width + (SectionBaseX + Column));
+			MinZ = std::min(MinZ, Z);
+			MaxZ = std::max(MaxZ, Z);
+		}
+	}
+
+	const float HalfSize = LandscapeDefaultQuadSize * 0.5f;
+	return FBox(FVector(-HalfSize, -HalfSize, MinZ), FVector(HalfSize, HalfSize, MaxZ));
+}
+
+bool ULandscapeHeightfieldCollisionComponent::DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const
+{
+	const ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
+	if (!Landscape || !Landscape->HasHeightMap() || CollisionSizeQuads <= 0)
+	{
+		return false;
+	}
+
+	int32 VertexCount = CollisionSizeQuads + 1;
+	const int32 Width = Landscape->GetHeightMapWidth();
+	const float Spacing = LandscapeDefaultQuadSize / CollisionSizeQuads;
+	const float HalfSize = LandscapeDefaultQuadSize * 0.5f;
+
+	// 정점 : 행은 +X에서 -X로, 열은 -Y에서 +Y로
+	TArray<FVector> Positions;
+	Positions.Reserve(VertexCount * VertexCount);
+	for (int32 Row = 0; Row < VertexCount; ++Row)
+	{
+		for (int32 Column = 0; Column < VertexCount; ++Column)
+		{
+			const float Z = Landscape->GetScaledHeight((SectionBaseY + Row) * Width + (SectionBaseX + Column));
+			const float X = HalfSize - Row * Spacing;
+			const float Y = -HalfSize + Column * Spacing;
+			Positions.Add(FVector(X, Y, Z));
+		}
+	}
+
+	// 인덱스: 칸마다 좌상단→우하단 대각선으로 두 삼각형 (PhysX tessFlag, 렌더 LOD 0 인덱스와 같다)
+	// 쿼드당 6개 Index
+	TArray<int32> Indices;
+	Indices.Reserve(CollisionSizeQuads * CollisionSizeQuads * 6);
+	for (int32 Row = 0; Row < CollisionSizeQuads; ++Row)
+	{
+		for (int32 Column = 0; Column < CollisionSizeQuads; ++Column)
+		{
+			const int32 LT = Row * VertexCount + Column;
+			const int32 RT = LT + 1;
+			const int32 LB = LT + VertexCount;
+			const int32 RB = LB + 1;
+
+			Indices.Add(LT);
+			Indices.Add(RT);
+			Indices.Add(RB);
+			Indices.Add(LT);
+			Indices.Add(RB);
+			Indices.Add(LB);
+		}
+	}
+
+	GeomExport.ExportCustomMesh(Positions.GetData(), Positions.Num(), Indices.GetData(), Indices.Num(), GetNavigableGeometryTransform());
+	//기본 export는 비활성화
+	return false;
+
 }
 
 bool ULandscapeHeightfieldCollisionComponent::ShouldCreatePhysicsState() const

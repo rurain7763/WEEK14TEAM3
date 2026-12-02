@@ -273369,10 +273369,296 @@
                         "bActorEnableCollision": true
                     },
                     "RootComponentName": "UDirectionalLightComponent"
+                },
+                {
+                    "Class": "ATopDownCharacter",
+                    "Name": "TopDownCharacter",
+                    "ParentActor": "",
+                    "ParentComponent": "",
+                    "Properties": {},
+                    "RootComponentName": "CapsuleComponent",
+                    "Components": [
+                        {
+                            "Class": "UCapsuleComponent",
+                            "DefaultSubobjectName": "CapsuleComponent",
+                            "Name": "CapsuleComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 520.0,
+                                        "Y": 280.0,
+                                        "Z": -217.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Yaw": 0.0,
+                                        "Roll": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "Mobility": "Movable",
+                                "BodyInstance": {
+                                    "bSimulatePhysics": false
+                                }
+                            }
+                        },
+                        {
+                            "Class": "USkeletalMeshComponent",
+                            "DefaultSubobjectName": "SkeletalMeshComponent",
+                            "Name": "SkeletalMeshComponent",
+                            "Parent": "CapsuleComponent",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": -100.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Yaw": 0.0,
+                                        "Roll": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "SkeletalMesh": "FBX/knight-animated/knight-animated.skeletalmesh",
+                                "AnimBlueprintPath": "FBX/knight-animated/ABP_KnightLocomotion.animblueprint",
+                                "Mobility": "Movable",
+                                "BodyInstance": {
+                                    "bSimulatePhysics": false
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "Class": "ANavMeshBoundsVolume",
+                    "Components": [
+                        {
+                            "Class": "UBrushComponent",
+                            "DefaultSubobjectName": "BrushComponent",
+                            "Name": "BrushComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.0,
+                                    "COMNudge": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "CollisionEnabled": "NoCollision",
+                                    "CollisionProfileName": "NoCollision",
+                                    "CollisionResponses": {
+                                        "Camera": "ECR_Ignore",
+                                        "Destructible": "ECR_Ignore",
+                                        "GameTraceChannel1": "ECR_Ignore",
+                                        "GameTraceChannel2": "ECR_Ignore",
+                                        "GameTraceChannel3": "ECR_Ignore",
+                                        "GameTraceChannel4": "ECR_Ignore",
+                                        "Pawn": "ECR_Ignore",
+                                        "PhysicsBody": "ECR_Ignore",
+                                        "Vehicle": "ECR_Ignore",
+                                        "Visibility": "ECR_Ignore",
+                                        "WorldDynamic": "ECR_Ignore",
+                                        "WorldStatic": "ECR_Ignore"
+                                    },
+                                    "InertiaTensorScale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 1.0,
+                                    "ObjectType": "ECC_WorldStatic",
+                                    "PhysMaterialOverride": {},
+                                    "PositionSolverIterationCount": 8,
+                                    "VelocitySolverIterationCount": 1,
+                                    "bEnableGravity": true,
+                                    "bNotifyRigidBodyCollision": false,
+                                    "bOverrideMass": true,
+                                    "bSimulatePhysics": true
+                                },
+                                "Mobility": "Movable",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Yaw": 0.0,
+                                        "Roll": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 51.2,
+                                        "Y": 51.2,
+                                        "Z": 4.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bBlockComponent": false,
+                                "bCastShadow": false,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": false,
+                                "bReceivesDecals": true,
+                                "bUseDefaultCollision": false,
+                                "bVisible": true
+                            }
+                        }
+                    ],
+                    "Name": "NavBounds",
+                    "ParentActor": "",
+                    "ParentComponent": "",
+                    "Properties": {
+                        "ScriptPath": "",
+                        "bActorEnableCollision": true
+                    },
+                    "RootComponentName": "BrushComponent"
+                },
+                {
+                    "Class": "ARecastNavMesh",
+                    "Components": [
+                        {
+                            "Class": "USceneComponent",
+                            "DefaultSubobjectName": "RootComponent",
+                            "Name": "RootComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "Mobility": "Movable",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bHiddenInGame": false,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UNavMeshRenderingComponent",
+                            "DefaultSubobjectName": "NavMeshRenderingComponent",
+                            "Name": "NavMeshRenderingComponent",
+                            "Parent": "RootComponent",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.0,
+                                    "COMNudge": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "CollisionEnabled": "NoCollision",
+                                    "CollisionProfileName": "NoCollision",
+                                    "CollisionResponses": {
+                                        "Camera": "ECR_Ignore",
+                                        "Destructible": "ECR_Ignore",
+                                        "GameTraceChannel1": "ECR_Ignore",
+                                        "GameTraceChannel2": "ECR_Ignore",
+                                        "GameTraceChannel3": "ECR_Ignore",
+                                        "GameTraceChannel4": "ECR_Ignore",
+                                        "Pawn": "ECR_Ignore",
+                                        "PhysicsBody": "ECR_Ignore",
+                                        "Vehicle": "ECR_Ignore",
+                                        "Visibility": "ECR_Ignore",
+                                        "WorldDynamic": "ECR_Ignore",
+                                        "WorldStatic": "ECR_Ignore"
+                                    },
+                                    "InertiaTensorScale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 1.0,
+                                    "ObjectType": "ECC_WorldStatic",
+                                    "PhysMaterialOverride": {},
+                                    "PositionSolverIterationCount": 8,
+                                    "VelocitySolverIterationCount": 1,
+                                    "bEnableGravity": true,
+                                    "bNotifyRigidBodyCollision": false,
+                                    "bOverrideMass": true,
+                                    "bSimulatePhysics": true
+                                },
+                                "Mobility": "Movable",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bBlockComponent": false,
+                                "bCastShadow": false,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": false,
+                                "bReceivesDecals": false,
+                                "bUseDefaultCollision": false,
+                                "bVisible": true
+                            }
+                        }
+                    ],
+                    "Name": "RecastNavMesh-Default",
+                    "ParentActor": "",
+                    "ParentComponent": "",
+                    "Properties": {
+                        "AgentHeight": 144.0,
+                        "AgentMaxSlope": 44.0,
+                        "AgentMaxStepHeight": 45.0,
+                        "AgentRadius": 50.0,
+                        "CellHeight": 10.0,
+                        "CellSize": 19.0,
+                        "DrawOffset": 10.0,
+                        "MaxSimplificationError": 1.2999999523162842,
+                        "MergeRegionSize": 400.0,
+                        "MinRegionArea": 0.0,
+                        "ScriptPath": "",
+                        "TileSizeUU": 1000.0,
+                        "bActorEnableCollision": true
+                    },
+                    "RootComponentName": "RootComponent"
                 }
             ],
             "Properties": {}
         },
-        "Properties": {}
+        "Properties": {
+            "PlayerControllerClass": "ATopDownPlayerController"
+        }
     }
 }

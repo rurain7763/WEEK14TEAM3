@@ -56,7 +56,9 @@ public:
 	// xx삭제 예정
 	friend class UWorld;
 
-	UActorComponent* AddComponent(UClass* ComponentClass, FName Name);
+	// bDeferredRegister가 true면 만들기만 하고 등록하지 않는다. 값을 다 채운 뒤 호출한 쪽이
+	// RegisterComponent / RegisterAllComponents로 등록한다. (UE: AddComponentByClass의 bDeferredFinish → FinishAddComponent)
+	UActorComponent* AddComponent(UClass* ComponentClass, FName Name, bool bDeferredRegister = false);
 	void DestroyComponent(UActorComponent* Component);
 
 	// bCanEverTick이 켜진 액터·컴포넌트의 Tick 함수만 World의 FTickTaskManager에 등록하거나 해제한다.

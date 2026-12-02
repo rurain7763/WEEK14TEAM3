@@ -5,17 +5,22 @@ struct FBox
 	FVector Min;
 	FVector Max;
 
-	FBox() = default;
+	FBox(bool bZeroBox = true)
+	{
+		if (bZeroBox)
+		{
+			Min = FVector(0);
+			Max = FVector(0);
+		}
+		else
+		{
+			Min = FVector(FLT_MAX);
+			Max = FVector(-FLT_MAX);
+		}
+	}
 
 	FBox(const FVector& InMin, const FVector& InMax)
 	    : Min(InMin), Max(InMax)
-	{
-	}
-
-	// UE FBox(ForceInit) 대응: 아무 점도 포함하지 않는 빈 박스 (Min = +FLT_MAX, Max = -FLT_MAX)
-	// 이후 += 로 점/박스를 누적하면 첫 입력이 그대로 Min/Max가 된다.
-	explicit FBox(int32 /*Init*/)
-	    : Min(FVector(FLT_MAX)), Max(FVector(-FLT_MAX))
 	{
 	}
 

@@ -775,7 +775,11 @@ namespace EditorUndoUtils
 			{
 				FStructuredArchive Ar(Formatter);
 				FStructuredArchive::FRecord Root = Ar.Open().EnterRecord();
+				// 씬 로드(ULevel)와 같은 순서: 등록을 풀고 저장된 값을 다 읽은 뒤 등록한다.
+				// Serialize가 새로 만든 컴포넌트는 등록을 미루므로 여기서 등록해야 한다.
+				Actor->UnregisterAllComponents();
 				Actor->Serialize(Root.EnterRecord("Actor"));
+				Actor->RegisterAllComponents();
 				Ar.Close();
 			}
 		}
