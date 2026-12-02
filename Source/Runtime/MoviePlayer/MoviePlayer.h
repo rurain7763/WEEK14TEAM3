@@ -14,6 +14,8 @@ struct FLoadingScreenAttributes
 	// Transfers ownership of a widget that is independent of the world and viewport.
 	TUniquePtr<UUserWidget> WidgetLoadingScreen;
 	bool bWaitForManualStop = false;
+	// Seconds from the first displayed frame. A negative value disables the minimum.
+	float MinimumLoadingScreenDisplayTime = -1.0f;
 };
 
 class FDefaultGameMoviePlayer
@@ -40,6 +42,7 @@ private:
 	FLoadingScreenAttributes LoadingScreenAttributes;
 	FLoadingScreenAttributes ActiveLoadingScreenAttributes;
 	bool LoadingIsDone = true;
+	double LastPlayTime = 0.0;
 };
 
 // Returns the active standalone game player, owned by UGameEngine.

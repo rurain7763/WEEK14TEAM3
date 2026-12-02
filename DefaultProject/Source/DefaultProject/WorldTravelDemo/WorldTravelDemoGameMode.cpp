@@ -106,6 +106,7 @@ namespace
 		FLoadingScreenAttributes Attributes;
 		Attributes.WidgetLoadingScreen = MakeUnique<FWorldTravelLoadingWidget>(MoviePlayer, Screen, bRestart);
 		Attributes.bWaitForManualStop = bManualStop;
+		Attributes.MinimumLoadingScreenDisplayTime = 2.0f;
 		MoviePlayer.SetupLoadingScreen(std::move(Attributes));
 	}
 
