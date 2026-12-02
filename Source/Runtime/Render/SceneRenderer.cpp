@@ -318,7 +318,9 @@ bool FSceneRenderer::AddCorePasses(FRenderGraphBuilder& Graph, FRenderer* Render
 	bCorePassSucceeded = true;
 	bTilesBuilt = false;
 	if (Options.bShowWorldNormal)
+	{
 		return AddWorldNormalPass(Graph, Renderer, Targets, Options);
+	}
 
 	const FRenderGraphTextureRef SceneColor = Graph.ImportTexture(Targets.GetFrontSceneColor(), "SceneColor"); // Texture Handle 리턴 해줌
 	const FRenderGraphTextureRef Depth = Graph.ImportTexture(Targets.Depth.get(), "SceneDepth");
@@ -911,7 +913,6 @@ bool FSceneRenderer::AddViewportPasses(FRenderGraphBuilder& Graph, FRenderer* Re
 			return false;
 	}
 
-	const FSceneOverlayCallbacks& Overlay = Callbacks.Overlays;
 	if (Options.bShowCascade && Callbacks.CascadeVisualization)
 	{
 		FRenderGraphRasterPassDesc Pass = MakeViewportPass("CascadeFloorVisualization", FinalColor);
@@ -920,6 +921,42 @@ bool FSceneRenderer::AddViewportPasses(FRenderGraphBuilder& Graph, FRenderer* Re
 			return false;
 	}
 
+	if (Options.bShowLandscapeLOD)
+	{
+		FRenderGraphRasterPassDesc Pass = MakeViewportPass("LandscapeLODVisualization", FinalColor, Depth);
+
+		auto LandscapeLODVisualization = [this, Renderer, bDrawPrimitives = Options.bDrawPrimitives]() {
+			if (!bDrawPrimitives)
+			{
+				return;
+			}
+
+			FMeshPassProcessor Processor;
+			
+			TArray<FMeshDrawBatch> Batches;
+			if (Processor.Build(View, RenderData.RenderQueue, &RenderData, EMeshPassType::Landscape, Batches))
+			{
+				// NOTE: Landscape만 뽑아오고 셰이더랑 파이프라인 세팅은 변경해서 그린다.
+			 	FPipelineState* PSO = FRenderResourceManager::GetPSO(EPSOType::LandscapeLODVisualization);
+				for (FMeshDrawBatch& Batch : Batches)
+				{
+					Batch.Pipeline = *PSO;
+					Batch.ObjectBindingSlot = 0;
+					Batch.bUseObjectSlots = false;
+					Batch.Pipeline.Shader = FRenderResourceManager::ResolveShader(PSO->Shader, Batch.VertexFactory->GetType());
+				}
+
+				Renderer->DrawMeshes(Batches);
+			}
+		};
+
+		if (!Graph.AddRasterPass(std::move(Pass), LandscapeLODVisualization))
+		{
+			return false;
+		}
+	}
+
+	const FSceneOverlayCallbacks& Overlay = Callbacks.Overlays;
 	if (!AddOverlayPass(Graph, "EditorSurface", FinalColor, Depth, Overlay.EditorSurface) ||
 	    !AddOverlayPass(Graph, "EditorLines", FinalColor, Depth, Overlay.EditorLines) ||
 	    !AddOverlayPass(Graph, "EditorGrid", FinalColor, Depth, Overlay.EditorGrid) ||

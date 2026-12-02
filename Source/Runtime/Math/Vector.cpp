@@ -123,6 +123,11 @@ float FVector::Component(int32 index) const
 	return 0.0f; // 이외의 경우에서 0을 반환 (임시)
 }
 
+float FVector::MaxComponent() const
+{
+	return FMath::Max(X, FMath::Max(Y, Z));
+}
+
 FVector FVector::Add(const FVector& V1) const
 {
 	return FVector(X + V1.X, Y + V1.Y, Z + V1.Z);

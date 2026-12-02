@@ -36,8 +36,8 @@ namespace
 	static_assert(IM_ARRAYSIZE(ProjectionLabels) == static_cast<int>(ELevelViewportType::Count));
 
 	// EViewportMode 순서와 같다. Solid는 UE 이름인 Lit으로 보여 준다.
-	const char* ViewModeLabels[] = {"Lit", "Wireframe", "Scene Depth", "World Normal", "Light Culling", "Cascade", "Unlit"};
-	const char* ViewModeIcons[] = {"Lit", "Wireframe", "BufferVisualization", "BufferVisualization", "LightCulling", "Cascade", "Unlit"};
+	const char* ViewModeLabels[] = {"Lit", "Wireframe", "Scene Depth", "World Normal", "Light Culling", "Cascade", "Unlit", "Landscape LOD"};
+	const char* ViewModeIcons[] = {"Lit", "Wireframe", "BufferVisualization", "BufferVisualization", "LightCulling", "Cascade", "Unlit", "BufferVisualization"};
 	static_assert(IM_ARRAYSIZE(ViewModeLabels) == static_cast<int>(EViewportMode::Count));
 
 	// ELayoutMode 순서와 같다.
@@ -447,6 +447,7 @@ void FViewportsPanel::DrawViewModeMenu(FEditorViewportClient& Client)
 	SectionHeader("Buffer Visualization");
 	Item(EViewportMode::SceneDepth);
 	Item(EViewportMode::WorldNormal);
+	Item(EViewportMode::LandscapeLOD);
 	SectionHeader("Debug");
 	Item(EViewportMode::LightCulling);
 	Item(EViewportMode::Cascade);

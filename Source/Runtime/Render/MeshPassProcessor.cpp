@@ -242,7 +242,7 @@ namespace
 		Item.bReceivesDecals = bReceivesDecals;
 		Item.Bounds = Bounds;
 		Item.Proxy = Proxy;
-		if (Pass == EMeshPassType::Forward || Pass == EMeshPassType::WorldNormal)
+		if (Pass == EMeshPassType::Forward || Pass == EMeshPassType::WorldNormal || Pass == EMeshPassType::Landscape)
 		{
 			FForwardObjectConstants Constants{};
 			Constants.World = World;
@@ -250,6 +250,7 @@ namespace
 			Constants.Projection = View.ProjectionMatrix;
 			Constants.NormalMatrix = World.Inverse().GetTransposed();
 			Constants.ShadowFlags.X = static_cast<float>(bReceiveShadow);
+
 			// 카메라·조명 방향처럼 에디터 아이콘으로 쓰는 메시는 항상 표면 색으로 표시한다.
 			const UStaticMeshComponent* MeshComponent = Proxy ? Cast<UStaticMeshComponent>(Proxy->GetComponent()) : nullptr;
 			Constants.ShadowFlags.W = MeshComponent && MeshComponent->IsEditorIcon() ? 1.0f : 0.0f;
@@ -309,8 +310,10 @@ bool FMeshPassProcessor::Build(const FSceneView& View, const FRenderQueue& Queue
                                const FSceneRenderData* SceneData, EMeshPassType Pass,
                                TArray<FMeshDrawBatch>& Out, ELightingModel LightingModel) const
 {
+	bool bMakeStaticDrawGroups = Pass != EMeshPassType::Translucent && Pass != EMeshPassType::BillboardOpaque && Pass != EMeshPassType::Landscape;
+
 	Out.Reset();
-	if (Pass != EMeshPassType::Translucent && Pass != EMeshPassType::BillboardOpaque && SceneData)
+	if (bMakeStaticDrawGroups && SceneData)
 	{
 		TArray<const FStaticDrawGroup*> Groups;
 		for (const FSceneRenderData::FGatherChunk& Chunk : SceneData->GatherChunks)
@@ -339,6 +342,7 @@ bool FMeshPassProcessor::Build(const FSceneView& View, const FRenderQueue& Queue
 			Out.Add(std::move(Batch));
 		}
 	}
+
 	const uint32 Begin = Pass == EMeshPassType::Translucent ? Queue.GetFirstTranslucentIndex() : 0;
 	const uint32 End = Pass == EMeshPassType::Translucent ? Queue.Num() : Queue.GetFirstTranslucentIndex();
 	Out.Reserve(Out.Num() + End - Begin);
@@ -352,6 +356,15 @@ bool FMeshPassProcessor::Build(const FSceneView& View, const FRenderQueue& Queue
 		    (!Packet.Material || (Packet.Material->PSOType != EPSOType::StaticMesh_Opaque &&
 		                          Packet.Material->PSOType != EPSOType::Landscape)))
 			continue;
+
+		if (Pass == EMeshPassType::Landscape)
+		{
+			if (!Packet.Material || Packet.Material->PSOType != EPSOType::Landscape)
+			{
+				continue;
+			}
+		}
+
 		FMeshDrawBatch Batch;
 		if (!BuildBatch(Batch, GetPacketVertexFactory(Packet), Packet.Material, Pass, View,
 		                LightingModel, Packet.MaterialParamData, Packet.MaterialParamDataSize))

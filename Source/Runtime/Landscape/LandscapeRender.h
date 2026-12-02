@@ -40,8 +40,8 @@ public:
 	void UpdateRenderState() override;
 	void UpdateMaterialState();
 
-	int32 CalcLODFromView(const FVector& ViewPosition);
-	int32 GetNeighborLODFromOffset(const FVector& ViewPosition, int32 OffsetH, int32 OffsetV);
+	float CalcLODFromView(const FVector& ViewPosition);
+	float GetNeighborLODFromOffset(const FVector& ViewPosition, int32 OffsetH, int32 OffsetV);
 
 	virtual void GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View) override;
 
