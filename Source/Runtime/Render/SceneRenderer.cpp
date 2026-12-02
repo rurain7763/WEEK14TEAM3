@@ -351,7 +351,7 @@ bool FSceneRenderer::AddCorePasses(FRenderGraphBuilder& Graph, FRenderer* Render
 		if (!Graph.AddRasterPass(std::move(Sky), [this, Skybox]
 		                         {
 				if (bCorePassSucceeded)
-					Skybox->OnRender(View.ViewProjectionMatrix, View.ViewLocation); }))
+				Skybox->OnRender(View.ViewMatrix, View.ProjectionMatrix); }))
 			return false;
 	}
 
