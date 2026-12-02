@@ -1,23 +1,19 @@
 #include "EnginePCH.h"
 #include "Landscape.h"
 #include "LandscapeComponent.h"
-#include "LandscapeRender.h"
+#include "Landscape/Collision/LandscapeHeightfieldCollisionComponent.h"
+#include "Landscape/Rendering/LandscapeRender.h"
 #include "Asset/AssetManager.h"
 #include "Asset/AssetUtils.h"
 #include "Collision/Ray.h"
 #include "Core/EngineLog.h"
 #include "Core/Misc/Paths.h"
-#include "Core/Misc/ScopeExit.h"
 #include "Engine/World.h"
-#include "Physics/PhysScene.h"
-#include "Physics/PhysicsFilter.h"
-#include "Physics/PhysicsMath.h"
 #include "Render/ImageLoader.h"
 #include "Render/Material.h"
 #include "Render/RenderCommand.h"
 #include "Render/Texture2D.h"
 #include "UObject/UObjectGlobals.h"
-#include "NavigationSystem/RecastGeometryExport.h"
 #include <wincrypt.h>
 #include <Math/Box.h>
 
@@ -25,6 +21,67 @@
 
 namespace
 {
+	struct FTriangle
+	{
+		FVector Vertex0;
+		FVector Vertex1;
+		FVector Vertex2;
+
+		inline void GetBarycentricCoordinates(const FVector& Point, float& OutU, float& OutV, float& OutW) const
+		{
+			FVector Edge0 = Vertex1 - Vertex0;
+			FVector Edge1 = Vertex2 - Vertex0;
+			FVector Edge2 = Point - Vertex0;
+
+			float Dot00 = FVector::Dot(Edge0, Edge0);
+			float Dot01 = FVector::Dot(Edge0, Edge1);
+			float Dot02 = FVector::Dot(Edge0, Edge2);
+			float Dot11 = FVector::Dot(Edge1, Edge1);
+			float Dot12 = FVector::Dot(Edge1, Edge2);
+			float Denom = Dot00 * Dot11 - Dot01 * Dot01;
+			if (Denom == 0.f)
+			{
+				OutU = 0.f;
+				OutV = 0.f;
+				OutW = 0.f;
+				return;
+			}
+
+			float InvDenom = 1.f / Denom;
+			OutU = (Dot11 * Dot02 - Dot01 * Dot12) * InvDenom;
+			OutV = (Dot00 * Dot12 - Dot01 * Dot02) * InvDenom;
+			OutW = 1.f - OutU - OutV;
+		}
+
+		inline FVector GetNormal() const
+		{
+			FVector Edge0 = Vertex1 - Vertex0;
+			FVector Edge1 = Vertex2 - Vertex1;
+			FVector Normal = FVector::Cross(Edge0, Edge1);
+
+			return Normal.Normalized();
+		}
+
+		inline bool IsInside(const FVector& Point) const
+		{
+			FVector Edge0 = Vertex1 - Vertex0;
+			FVector Edge1 = Vertex2 - Vertex1;
+			FVector Edge2 = Vertex0 - Vertex2;
+
+			FVector C0 = Point - Vertex0;
+			FVector C1 = Point - Vertex1;
+			FVector C2 = Point - Vertex2;
+
+			FVector Normal = FVector::Cross(Edge0, Edge1);
+
+			float Dot0 = FVector::Dot(Normal, FVector::Cross(Edge0, C0));
+			float Dot1 = FVector::Dot(Normal, FVector::Cross(Edge1, C1));
+			float Dot2 = FVector::Dot(Normal, FVector::Cross(Edge2, C2));
+
+			return (Dot0 >= 0.f) && (Dot1 >= 0.f) && (Dot2 >= 0.f);
+		}
+	};
+
 	constexpr int32 TestRawSize = 257;
 	constexpr int32 WeightmapPixelSize = 4;
 
@@ -955,260 +1012,4 @@ void ALandscapeActor::EnsureHeightMapTexture()
 	TexDesc.BindFlags = ETextureBindFlags::ShaderResource;
 
 	HeightMapTexture = RenderCommand::CreateTexture2D(TexDesc, HeightMap.GetData());
-}
-
-ULandscapeHeightfieldCollisionComponent::ULandscapeHeightfieldCollisionComponent()
-{
-	bCanEverAffectNavigation = true;
-	bHasCustomNavigableGeometry = EHasCustomNavigableGeometry::Yes;
-}
-
-void ULandscapeHeightfieldCollisionComponent::SetSectionBase(int32 X, int32 Y)
-{
-	if (SectionBaseX == X && SectionBaseY == Y)
-	{
-		return;
-	}
-
-	SectionBaseX = X;
-	SectionBaseY = Y;
-}
-
-FBox ULandscapeHeightfieldCollisionComponent::CalcLocalBounds() const
-{
-	const ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
-	if (!Landscape || !Landscape->HasHeightMap() || CollisionSizeQuads <= 0)
-	{
-		return Super::CalcLocalBounds();
-	}
-
-	const int32 VertexCount = CollisionSizeQuads + 1;
-	const int32 Width = Landscape->GetHeightMapWidth();
-	float MinZ = FLT_MAX;
-	float MaxZ = -FLT_MAX;
-	for (int32 Row = 0; Row < VertexCount; ++Row)
-	{
-		for (int32 Column = 0; Column < VertexCount; ++Column)
-		{
-			const float Z = Landscape->GetScaledHeight((SectionBaseY + Row) * Width + (SectionBaseX + Column));
-			MinZ = std::min(MinZ, Z);
-			MaxZ = std::max(MaxZ, Z);
-		}
-	}
-
-	const float HalfSize = LandscapeDefaultQuadSize * 0.5f;
-	return FBox(FVector(-HalfSize, -HalfSize, MinZ), FVector(HalfSize, HalfSize, MaxZ));
-}
-
-bool ULandscapeHeightfieldCollisionComponent::DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const
-{
-	const ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
-	if (!Landscape || !Landscape->HasHeightMap() || CollisionSizeQuads <= 0)
-	{
-		return false;
-	}
-
-	int32 VertexCount = CollisionSizeQuads + 1;
-	const int32 Width = Landscape->GetHeightMapWidth();
-	const float Spacing = LandscapeDefaultQuadSize / CollisionSizeQuads;
-	const float HalfSize = LandscapeDefaultQuadSize * 0.5f;
-
-	// 정점 : 행은 +X에서 -X로, 열은 -Y에서 +Y로
-	TArray<FVector> Positions;
-	Positions.Reserve(VertexCount * VertexCount);
-	for (int32 Row = 0; Row < VertexCount; ++Row)
-	{
-		for (int32 Column = 0; Column < VertexCount; ++Column)
-		{
-			const float Z = Landscape->GetScaledHeight((SectionBaseY + Row) * Width + (SectionBaseX + Column));
-			const float X = HalfSize - Row * Spacing;
-			const float Y = -HalfSize + Column * Spacing;
-			Positions.Add(FVector(X, Y, Z));
-		}
-	}
-
-	// 인덱스: 칸마다 좌상단→우하단 대각선으로 두 삼각형 (PhysX tessFlag, 렌더 LOD 0 인덱스와 같다)
-	// 쿼드당 6개 Index
-	TArray<int32> Indices;
-	Indices.Reserve(CollisionSizeQuads * CollisionSizeQuads * 6);
-	for (int32 Row = 0; Row < CollisionSizeQuads; ++Row)
-	{
-		for (int32 Column = 0; Column < CollisionSizeQuads; ++Column)
-		{
-			const int32 LT = Row * VertexCount + Column;
-			const int32 RT = LT + 1;
-			const int32 LB = LT + VertexCount;
-			const int32 RB = LB + 1;
-
-			Indices.Add(LT);
-			Indices.Add(RT);
-			Indices.Add(RB);
-			Indices.Add(LT);
-			Indices.Add(RB);
-			Indices.Add(LB);
-		}
-	}
-
-	GeomExport.ExportCustomMesh(Positions.GetData(), Positions.Num(), Indices.GetData(), Indices.Num(), GetNavigableGeometryTransform());
-	//기본 export는 비활성화
-	return false;
-
-}
-
-bool ULandscapeHeightfieldCollisionComponent::ShouldCreatePhysicsState() const
-{
-	const UWorld* World = GetWorld();
-	if (GetCollisionEnabled() == ECollisionEnabled::NoCollision || !World || !World->IsPhysicsActive())
-	{
-		return false;
-	}
-
-	const ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
-	return Landscape && Landscape->HasHeightMap();
-}
-
-bool ULandscapeHeightfieldCollisionComponent::OnCreatePhysicsState()
-{
-	SetSimulatePhysics(false);
-	SetMobility(EComponentMobility::Static);
-	SetCollisionResponseToChannel(ECollisionChannel::ECC_Visibility, ECollisionResponse::ECR_Block);
-
-	ALandscapeActor* Landscape = Cast<ALandscapeActor>(GetOwner());
-
-	FPhysScene* Scene = GetWorld()->GetPhysicsScene();
-
-	int32 VertexCount = CollisionSizeQuads + 1;
-
-	FLandscapePhysicsSetup Setup;
-	Setup.FilterData = PhysicsFilter::MakeFilterData(GetBodyInstance());
-	Setup.Samples.SetNum(VertexCount * VertexCount);
-	for (int32 RowIndex = 0; RowIndex < VertexCount; RowIndex++)
-	{
-		for (int32 ColumnIndex = 0; ColumnIndex < VertexCount; ColumnIndex++)
-		{
-			int32 SampleIndex = RowIndex * VertexCount + ColumnIndex;
-			int32 HeightMapIndex = (SectionBaseY + RowIndex) * Landscape->GetHeightMapWidth() + (SectionBaseX + ColumnIndex);
-
-			auto& Sample = Setup.Samples[SampleIndex];
-			Sample.height = Landscape->GetHeight(HeightMapIndex);
-			Sample.materialIndex0 = 0;
-			Sample.materialIndex1 = 0;
-			Sample.setTessFlag(); // 삼각형 분할 플래그를 설정 (우리 엔진에서는 좌상단에서 우하단 대각선으로 그어서 Quad를 만듬)
-		}
-	}
-
-	Setup.RowCount = VertexCount;
-	Setup.ColumnCount = VertexCount;
-	Setup.HeightScale = Landscape->GetHeightMapScale();
-	Setup.RowSampleScale = LandscapeDefaultQuadSize / CollisionSizeQuads;
-	Setup.ColumnSampleScale = LandscapeDefaultQuadSize / CollisionSizeQuads;
-	Setup.GeometryPosition = GetWorldLocation();
-
-	FLandscapePhysicsInstance PhysicsInstance;
-
-	bool bSuccess = PhysicsInstance.Init(Setup, *Scene) && BodyInstance.InitBodyFromExisting(PhysicsInstance.Actor, this, *Scene);
-	if (!bSuccess)
-	{
-		PhysicsInstance.Term();
-	}
-
-	return bSuccess;
-}
-
-void ULandscapeHeightfieldCollisionComponent::OnDestroyPhysicsState()
-{
-	BodyInstance.TermBody();
-}
-
-void ULandscapeHeightfieldCollisionComponent::SetCollisionSizeQuads(int32 InComponentSizeQuads)
-{
-	if (CollisionSizeQuads == InComponentSizeQuads)
-	{
-		return;
-	}
-
-	CollisionSizeQuads = InComponentSizeQuads;
-}
-
-bool FLandscapePhysicsInstance::Init(const FLandscapePhysicsSetup& Setup, FPhysScene& Scene)
-{
-	using namespace physx;
-
-	PxPhysics* CorePhysics = Scene.GetPhysics();
-
-	PxCookingParams Parameters(CorePhysics->getTolerancesScale());
-	PxCooking* Cooking = PxCreateCooking(PX_PHYSICS_VERSION, CorePhysics->getFoundation(), Parameters);
-	if (!Cooking)
-	{
-		return false;
-	}
-
-	ON_SCOPE_EXIT
-	{
-		Cooking->release();
-	};
-
-	PxHeightFieldDesc Desc;
-	Desc.nbRows = Setup.RowCount;
-	Desc.nbColumns = Setup.ColumnCount;
-	Desc.samples.data = Setup.Samples.GetData();
-	Desc.samples.stride = sizeof(physx::PxHeightFieldSample);
-
-	PxHeightField* Field = Cooking->createHeightField(Desc, CorePhysics->getPhysicsInsertionCallback());
-	if (!Field)
-	{
-		return false;
-	}
-
-	ON_SCOPE_EXIT
-	{
-		Field->release();
-	};
-
-	PxMaterial* DefaultMaterial = Scene.AcquireMaterial(nullptr);
-
-	const PxHeightFieldGeometry Geometry(Field, PxMeshGeometryFlags(), Setup.HeightScale, Setup.RowSampleScale, Setup.ColumnSampleScale);
-
-	const PxQuat Rotation = PxQuat(PxPi, PxVec3(0.f, 0.f, 1.f)) * PxQuat(PxHalfPi, PxVec3(1.f, 0.f, 0.f));
-	Actor = CorePhysics->createRigidStatic(PxTransform(PhysicsMath::ToPx(Setup.GeometryPosition + FVector(LandscapeDefaultQuadSize * 0.5f, -LandscapeDefaultQuadSize * 0.5f, 0.f)), Rotation));
-	if (!Actor)
-	{
-		return false;
-	}
-
-	PxShape* Shape = CorePhysics->createShape(Geometry, *DefaultMaterial);
-	if (!Shape)
-	{
-		return false;
-	}
-
-	ON_SCOPE_EXIT
-	{
-		Shape->release();
-	};
-
-	Shape->setSimulationFilterData(Setup.FilterData);
-
-	if (!Actor->attachShape(*Shape))
-	{
-		return false;
-	}
-
-	return true;
-}
-
-void FLandscapePhysicsInstance::Term()
-{
-	if (!Actor)
-	{
-		return;
-	}
-
-	if (Actor->getScene())
-	{
-		Actor->getScene()->removeActor(*Actor);
-	}
-
-	Actor->release();
-	Actor = nullptr;
 }
