@@ -19,11 +19,7 @@ struct FAABB
 
 	inline FBox ToBox() const
 	{
-		return FBox
-		{
-			.Min = Center - Extent,
-			.Max = Center + Extent
-		};
+		return FBox(Center - Extent, Center + Extent);
 	}
 };
 
