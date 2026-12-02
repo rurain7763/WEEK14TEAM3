@@ -51,7 +51,7 @@ void UNavigationSystemV1::Tick(float DeltaSeconds)
 			NavData->RebuildAll();
 		}
 	}
-	else if (IsEditorWorld())
+	else if (IsEditorWorld() || !bStaticRuntimeNavigation)
 	{
 		DefaultDirtyAreasController.Tick(NavDataSet);
 	}
