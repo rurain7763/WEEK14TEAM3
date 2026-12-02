@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Math/EngineMath.h"
 #include "Math/Matrix.h"
 #include "Math/Vector4.h"
 
@@ -46,3 +47,29 @@ struct FForwardMaterialConstants
 static_assert(sizeof(FForwardObjectConstants) == 272);
 static_assert(sizeof(FForwardMaterialConstants) == 80);
 static_assert(offsetof(FForwardMaterialConstants, SpecularColorShininess) == 64);
+
+// LandscapeLit.hlsl의 LandscapeMaterialParams(b2)와 머티리얼 텍스처 배열의 배치에 대응한다.
+struct FLandscapeMaterialConstants
+{
+	static constexpr int32 WeightmapCount = 2;
+	static constexpr int32 ChannelsPerWeightmap = 4;
+	static constexpr int32 LayerCount = WeightmapCount * ChannelsPerWeightmap;
+	static constexpr int32 AlbedoOffset = WeightmapCount;
+	static constexpr int32 NormalOffset = AlbedoOffset + LayerCount;
+	static constexpr int32 TextureCount = NormalOffset + LayerCount;
+	static constexpr float DefaultTileFrequency = 1.0f / (10.0f * MetersToWorld);
+
+	FVector4 BaseColor = FVector4(1.0f, 1.0f, 1.0f, 1.0f);
+	FVector4 SpecularColorShininess = FVector4(1.0f, 1.0f, 1.0f, 32.0f);
+	FVector4 LayerTileScales[WeightmapCount] = {
+		FVector4(DefaultTileFrequency, DefaultTileFrequency, DefaultTileFrequency, DefaultTileFrequency),
+		FVector4(DefaultTileFrequency, DefaultTileFrequency, DefaultTileFrequency, DefaultTileFrequency)};
+	FVector4 LayerNormalEncodings[WeightmapCount]{};
+	uint32 WeightmapValidMask = 0;
+	uint32 AlbedoValidMask = 0;
+	uint32 FlipNormalY = 0;
+	uint32 WeightDebugLayerPlusOne = 0;
+};
+
+static_assert(sizeof(FLandscapeMaterialConstants) == 112);
+static_assert(offsetof(FLandscapeMaterialConstants, WeightmapValidMask) == 96);

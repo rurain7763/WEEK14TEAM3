@@ -16,6 +16,11 @@ struct FAABB
 {
 	FVector Center;
 	FVector Extent;
+
+	inline FBox ToBox() const
+	{
+		return FBox(Center - Extent, Center + Extent);
+	}
 };
 
 struct FOBB

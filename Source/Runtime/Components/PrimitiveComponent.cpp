@@ -132,7 +132,38 @@ void UPrimitiveComponent::OnTransformDirty()
 
 bool UPrimitiveComponent::MoveComponent(const FVector& Delta, const FRotator& NewRotation, bool bSweep, FHitResult* Hit)
 {
-	return Super::MoveComponent(Delta, NewRotation, bSweep, Hit);
+	FHitResult LocalHit(1.0f);
+	FHitResult& Result = Hit ? *Hit : LocalHit;
+	Result = FHitResult(1.0f);
+	const FVector Start = GetWorldLocation();
+	FVector Destination = Start + Delta;
+	bool bBlocked = false;
+	AActor* Owner = GetOwner();
+	if (bSweep && Delta.SizeSquared() > SMALL_NUMBER && Owner && Owner->GetActorEnableCollision())
+	{
+		if (UWorld* World = Owner->GetWorld())
+		{
+			Result.Init(Start, Destination);
+
+			FCollisionQueryParams Params;
+			Params.AddIgnoredActor(Owner);
+
+			bBlocked = World->SweepSingleByChannel(Result, Start, Destination, NewRotation.Quaternion(), GetCollisionObjectType(), GetCollisionShape(), Params);
+
+			if (bBlocked)
+			{
+				Destination = Start + Delta * Result.Time + Result.ImpactNormal * 0.1f; // 1mm 접촉 여유 (cm)
+			}
+		}
+	}
+	SetWorldLocationAndRotation(Destination, NewRotation, false);
+
+	return !bBlocked;
+}
+
+FCollisionShape UPrimitiveComponent::GetCollisionShape() const
+{
+	return FCollisionShape::MakeBox(CalcBounds().GetHalfExtent());
 }
 
 void UPrimitiveComponent::PostEditChangeProperty(const FProperty& Property)

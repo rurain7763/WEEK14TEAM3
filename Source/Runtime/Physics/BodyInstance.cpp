@@ -187,6 +187,42 @@ bool FBodyInstance::InitBody(UBodySetup* Setup, const FTransform& Transform, UPr
 	return true;
 }
 
+bool FBodyInstance::InitBodyFromExisting(physx::PxRigidActor* InActor, UPrimitiveComponent* Component, FPhysScene& Scene)
+{
+	if (!HasValidSettings() || CollisionEnabled == ECollisionEnabled::NoCollision || IsValidBodyInstance() || !Scene.IsInitialized())
+	{
+		return false;
+	}
+
+	physx::PxPhysics* Physics = Scene.GetPhysics();
+
+	Actor = InActor;
+	if (!Actor)
+	{
+		return false;
+	}
+
+	OwnerScene = &Scene;
+	OwnerComponent = Component;
+	Actor->userData = this;
+	OwnerScene->RegisterBody(*this);
+
+	if (!UpdateBodySettings() || !AddToScene())
+	{
+		OwnerScene->UnregisterBody(*this);
+		OwnerScene = nullptr;
+		OwnerComponent = nullptr;
+		Actor->userData = nullptr;
+		Actor = nullptr;
+
+		return false;
+	}
+
+	SaveAppliedSettings();
+
+	return true;
+}
+
 bool FBodyInstance::RecreateBody(UBodySetup* Setup, const FTransform& Transform, UPrimitiveComponent* Component, FPhysScene& Scene)
 {
 	if (!IsValidBodyInstance())
@@ -681,6 +717,8 @@ void FBodyInstance::SetBodyTransform(const FTransform& Transform, bool bTeleport
 			++CollisionShapeRevision;
 
 		Actor->setGlobalPose(Pose);
+		if (OwnerScene)
+			OwnerScene->InvalidateBodyPose(*this);
 	}
 }
 

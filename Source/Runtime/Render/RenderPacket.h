@@ -118,7 +118,8 @@ class FRenderQueue : public TArray<FRenderPacket>
 	static uint64 MakeSortKey(const FRenderPacket& Packet)
 	{
 		if (Packet.Material->PSOType != EPSOType::StaticMesh_Opaque &&
-		    Packet.Material->PSOType != EPSOType::Billboard)
+		    Packet.Material->PSOType != EPSOType::Billboard &&
+		    Packet.Material->PSOType != EPSOType::Landscape)
 		{
 			const uint64 DistanceBits = static_cast<uint64>(std::bit_cast<uint32>(Packet.CameraToParticleDistance));
 			return (1ull << 63) | (~DistanceBits & 0xFFFFFFFFull);

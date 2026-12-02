@@ -5,17 +5,22 @@ struct FBox
 	FVector Min;
 	FVector Max;
 
-	FBox() = default;
+	FBox(bool bZeroBox = true)
+	{
+		if (bZeroBox)
+		{
+			Min = FVector(0);
+			Max = FVector(0);
+		}
+		else
+		{
+			Min = FVector(FLT_MAX);
+			Max = FVector(-FLT_MAX);
+		}
+	}
 
 	FBox(const FVector& InMin, const FVector& InMax)
 	    : Min(InMin), Max(InMax)
-	{
-	}
-
-	// UE FBox(ForceInit) 대응: 아무 점도 포함하지 않는 빈 박스 (Min = +FLT_MAX, Max = -FLT_MAX)
-	// 이후 += 로 점/박스를 누적하면 첫 입력이 그대로 Min/Max가 된다.
-	explicit FBox(int32 /*Init*/)
-	    : Min(FVector(FLT_MAX)), Max(FVector(-FLT_MAX))
 	{
 	}
 
@@ -78,6 +83,17 @@ struct FBox
 		Max.Z = std::max(Max.Z, Other.Max.Z);
 	}
 
+	void Expand(const FVector& Point)
+	{
+		Min.X = std::min(Min.X, Point.X);
+		Min.Y = std::min(Min.Y, Point.Y);
+		Min.Z = std::min(Min.Z, Point.Z);
+
+		Max.X = std::max(Max.X, Point.X);
+		Max.Y = std::max(Max.Y, Point.Y);
+		Max.Z = std::max(Max.Z, Point.Z);
+	}
+
 	FVector GetCenter() const
 	{
 		return (Max + Min) * 0.5f;
@@ -86,5 +102,21 @@ struct FBox
 	FVector GetHalfExtent() const
 	{
 		return (Max - Min) * 0.5f;
+	}
+
+	inline FVector GetClosestPointTo(const FVector& Point) const
+	{
+		return FVector(
+		    FMath ::Clamp(Point.X, Min.X, Max.X),
+		    FMath ::Clamp(Point.Y, Min.Y, Max.Y),
+		    FMath ::Clamp(Point.Z, Min.Z, Max.Z)
+		);
+	}
+
+	inline bool IsInside(const FVector& Point) const
+	{
+		return (Point.X >= Min.X && Point.X <= Max.X) &&
+		       (Point.Y >= Min.Y && Point.Y <= Max.Y) &&
+		       (Point.Z >= Min.Z && Point.Z <= Max.Z);
 	}
 };

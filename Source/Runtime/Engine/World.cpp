@@ -19,6 +19,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/WorldSettings.h"
+#include "UObject/UObjectHash.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Input/InputSystem.h"
 

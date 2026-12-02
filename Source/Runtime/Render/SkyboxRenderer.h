@@ -5,12 +5,11 @@
 #include "Texture2D.h"
 
 // HLSL의 cbuffer SkyboxConstants와 레이아웃이 일치해야 한다.
-// float3 뒤의 한 칸은 16바이트 정렬용 자리를 sRGB 디코딩 플래그로 쓴다.
 struct FSkyboxConstants
 {
-	FMatrix InverseViewProjection;
-	FVector CameraPosition;
+	FMatrix InverseRotationViewProjection;
 	float DecodeSRGB = 0.0f; // 1이면 셰이더에서 sRGB -> 선형 변환
+	float Padding[3] = {};
 };
 
 // 등장방형 파노라마 한 장을 배경으로 그린다.
@@ -24,7 +23,7 @@ public:
 	bool Init(const FString& PanoramaPath);
 
 	// 불투명 물체보다 먼저 호출한다. 깊이를 쓰지 않으므로 이후 물체가 위에 그려진다.
-	void OnRender(const FMatrix& ViewProjection, const FVector& CameraPosition);
+	void OnRender(const FMatrix& ViewMatrix, const FMatrix& ProjectionMatrix);
 
 	bool IsValid() const { return Shader != nullptr && PanoramaTexture != nullptr; }
 

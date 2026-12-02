@@ -161,6 +161,12 @@ bool FViewportsPanel::IsHovered() const
 	       Mouse.X < ContentSize.x && Mouse.Y < ContentSize.y;
 }
 
+// 뷰포트가 사용한 클릭을 ImGui 창 이동으로 처리하지 않도록 잡아 둔다.
+void FViewportsPanel::CaptureLeftMouseUntilRelease() const
+{
+	ImGui::SetKeyOwner(ImGuiKey_MouseLeft, ImGuiKeyOwner_Any, ImGuiInputFlags_LockUntilRelease);
+}
+
 // 누적 가로 Splitter 이동량을 반환하고 초기화한다.
 float FViewportsPanel::ConsumeHorizontalDrag()
 {

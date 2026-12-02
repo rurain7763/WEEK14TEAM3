@@ -4,6 +4,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "UObject/Casts.h"
+#include "Render/LineBatcher.h"
 
 ANavigationData::ANavigationData()
 {
@@ -128,6 +129,33 @@ void ANavigationData::InvalidateActivePaths()
 		else
 		{
 			ActivePaths.RemoveAt(i);
+		}
+	}
+}
+
+void FNavigationPath::DebugDraw(FLineBatcher& LineBatcher, int32 NextPathPointIndex) const
+{
+	if (PathPoints.Num() == 0)
+		return;
+
+	// NavMesh 면(바닥에서 DrawOffset만큼 뜸)에 묻히지 않게 조금 더 띄운다
+	const FVector DrawOffset(0.0f, 0.0f, 20.0f);
+	const FVector4 PassedColor(0.5f, 0.5f, 0.5f, 1.0f);
+	const FVector4 PathColor = bIsPartial ? FVector4(1.0f, 0.5f, 0.0f, 1.0f) : FVector4(1.0f, 0.9f, 0.0f, 1.0f);
+
+	for (int32 i = 0; i < PathPoints.Num(); ++i)
+	{
+		const FVector Point = PathPoints[i].Location + DrawOffset;
+		// 이미 지난 꺾임점은 회색, 지금 향하는 점은 크게, 나머지는 작게
+		const bool bPassed = i < NextPathPointIndex;
+		const bool bCurrent = i == NextPathPointIndex;
+		LineBatcher.AddSphere(Point, bCurrent ? 18.0f : 8.0f, bPassed ? PassedColor : PathColor, 12);
+
+		if (i > 0)
+		{
+			// 구간 i-1 → i는 끝점(i)이 다음 목표 이하이면 이미 지났거나 지나는 중이다
+			const FVector Prev = PathPoints[i - 1].Location + DrawOffset;
+			LineBatcher.AddLine(Prev, Point, i < NextPathPointIndex ? PassedColor : PathColor);
 		}
 	}
 }

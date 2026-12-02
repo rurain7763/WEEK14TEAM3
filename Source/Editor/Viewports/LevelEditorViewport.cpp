@@ -25,6 +25,7 @@
 #include "Asset/AssetManager.h"
 #include "Components/BrushComponent.h"
 #include "NavigationSystem/NavMesh/NavMeshRenderingComponent.h"
+#include "AIModule/PathFollowingComponent.h"
 
 FLevelEditorViewportClient* GCurrentLevelEditingViewportClient = nullptr;
 
@@ -140,6 +141,7 @@ void FLevelEditorViewportClient::Draw(FRenderer* Renderer)
 		EngineShowFlags.SpotShadowMapSize = S.GetSpotShadowMapSize();
 		EngineShowFlags.bGammaCorrection = S.bGammaCorrection;
 		EngineShowFlags.DisplayGamma = S.DisplayGamma;
+		EngineShowFlags.ExposureCompensation = S.ExposureCompensation;
 		EngineShowFlags.bShowVignette = S.bShowVignette;
 		EngineShowFlags.bShowCameraOverlay = S.bShowCameraOverlay;
 		EngineShowFlags.bShowSkeletalMesh = S.bShowSkeletalMesh;
@@ -261,6 +263,7 @@ void FLevelEditorViewportClient::Draw(const FSceneView* View, FScenePassCallback
 			if (EngineShowFlags.bShowNavigation)
 			{
 				DrawNavMeshDebugLines(GetWorld(), LineBatcher);
+				DrawPathFollowingDebug(GetWorld(), LineBatcher);
 			}
 			DrawSpringArms(GetWorld(), LineBatcher, SelectedActor);
 			if (EngineShowFlags.bShowParticles)
@@ -308,11 +311,11 @@ void FLevelEditorViewportClient::Draw(const FSceneView* View, FScenePassCallback
 		};
 	}
 	if (bIsActiveViewport && Outline->GetTarget())
-		Callbacks.Overlays.EditorOutline = [&SceneView, Outline, ViewportSetting]
+		Callbacks.Overlays.EditorOutline = [this, &SceneView, Outline, ViewportSetting]
 		{
-			Outline->Render(&SceneView, ViewportSetting);
+			Outline->Render(&SceneView, ViewportSetting, RenderData.RenderQueue);
 		};
-	if (bIsActiveViewport && Gizmo->GetTarget())
+	if (bIsActiveViewport && Gizmo->GetTarget() && !GEditor->IsLandscapePaintMode())
 		Callbacks.Overlays.EditorGizmo = [&SceneView, Gizmo]
 		{
 			Gizmo->Render(&SceneView);

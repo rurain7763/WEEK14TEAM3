@@ -9,6 +9,7 @@
 #include "Containers/Array.h"
 #include "Math/Rect.h"
 #include "Render/LightRenderData.h"
+#include <algorithm>
 #include <array>
 #include <Engine\PrimitiveSceneProxy.h>
 
@@ -24,6 +25,7 @@ struct FMeshDrawBatch
 	{
 		UTexture2D* Texture = nullptr;
 		EShaderBindFlagBits Stages = EShaderBindFlagBits::Pixel;
+		uint32 Slot = 0;
 	};
 
 	struct FItem
@@ -44,10 +46,14 @@ struct FMeshDrawBatch
 
 	const FVertexFactory* VertexFactory = nullptr;
 
+	static constexpr uint32 MaxSamplers = 2;
+	static constexpr size_t MaterialDataCapacity =
+		std::max(sizeof(FForwardMaterialConstants), sizeof(FLandscapeMaterialConstants));
 	TArray<FTextureBinding> Textures;
-	ESamplerState Sampler = ESamplerState::LinearClamp;
+	ESamplerState Samplers[MaxSamplers] = {ESamplerState::LinearClamp, ESamplerState::LinearClamp};
+	uint32 SamplerCount = 1;
 	EShaderBindFlagBits SamplerStages = EShaderBindFlagBits::Pixel;
-	std::array<uint8, sizeof(FForwardMaterialConstants)> MaterialData{};
+	std::array<uint8, MaterialDataCapacity> MaterialData{};
 	uint32 MaterialDataSize = 0;
 	uint32 MaterialSlot = 1;
 	EShaderBindFlagBits MaterialStages = EShaderBindFlagBits::Pixel;

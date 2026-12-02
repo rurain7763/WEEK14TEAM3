@@ -32,6 +32,7 @@ public:
 	FVector2 GetContentOrigin() const { return {ContentOrigin.x, ContentOrigin.y}; }
 	FVector2 GetLocalMousePosition() const;
 	bool IsHovered() const;
+	void CaptureLeftMouseUntilRelease() const;
 	bool WasRenderedThisFrame() const { return LastRenderedFrame == ImGui::GetFrameCount(); }
 	bool IsFocused() const { return bFocused; }
 

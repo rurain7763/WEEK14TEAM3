@@ -1,9 +1,12 @@
 #include "EnginePCH.h"
 #include "Editor/Rendering/OutLineRenderer.h"
 #include "Asset/AssetManager.h"
+#include "Components/SkinnedMeshComponent.h"
+#include "Containers/Set.h"
+#include "Engine/PrimitiveSceneProxy.h"
+#include "Landscape/LandscapeComponent.h"
 #include "Render/RenderCommand.h"
 #include "Render/RenderResourceManager.h"
-#include "Components/SkinnedMeshComponent.h"
 #include "Render/SkeletalMeshObject.h"
 #include "Render/SceneView.h"
 
@@ -39,7 +42,7 @@ void FOutlineRenderer::SetMesh(UStaticMesh* InMesh)
 }
 
 // 카메라 거리 대신 View별 픽셀 크기와 고정 확장량으로 선택 Outline을 그린다.
-void FOutlineRenderer::OnRender(const FOutline& InOutline, const FMatrix& InViewProj, const FViewportSettings& Viewport)
+void FOutlineRenderer::OnRender(const FOutline& InOutline, const FMatrix& InViewProj, const FViewportSettings& Viewport, const FRenderQueue& RenderQueue)
 {
 	const TArray<UPrimitiveComponent*>& RawTargets = InOutline.GetTargets();
 	if (RawTargets.IsEmpty() || Viewport.Width == 0 || Viewport.Height == 0)
@@ -52,13 +55,23 @@ void FOutlineRenderer::OnRender(const FOutline& InOutline, const FMatrix& InView
 		const FVertexFactory* VertexFactory = nullptr;
 		FMatrix World;
 		FMatrix NormalMatrix;
+		uint32 StartIndex;
+		uint32 IndexCount;
 	};
 
 	TArray<FRenderableOutlineTarget> RenderTargets;
+	TSet<const FPrimitiveSceneProxy*> SelectedLandscapeProxies;
 	for (UPrimitiveComponent* Target : RawTargets)
 	{
 		if (!Target)
 		{
+			continue;
+		}
+
+		if (ULandscapeComponent* Landscape = Cast<ULandscapeComponent>(Target))
+		{
+			if (const FPrimitiveSceneProxy* Proxy = Landscape->GetSceneProxy())
+				SelectedLandscapeProxies.Add(Proxy);
 			continue;
 		}
 
@@ -76,7 +89,26 @@ void FOutlineRenderer::OnRender(const FOutline& InOutline, const FMatrix& InView
 		if (VertexFactory && VertexFactory->IsValid())
 		{
 			const FMatrix OriginalWorld = Target->GetWorldMatrix();
-			RenderTargets.Add({VertexFactory, OriginalWorld, OriginalWorld.Inverse().GetTransposed()});
+			RenderTargets.Add({VertexFactory, OriginalWorld, OriginalWorld.Inverse().GetTransposed(),
+			                   0, VertexFactory->GetIndexBuffer()->GetIndexCount()});
+		}
+	}
+
+	// 본 렌더링의 가시 청크와 LOD를 그대로 사용해야 스텐실이 지형 표면과 맞는다.
+	if (!SelectedLandscapeProxies.IsEmpty())
+	{
+		for (const FRenderPacket& Packet : RenderQueue)
+		{
+			if (!SelectedLandscapeProxies.Contains(Packet.Proxy))
+				continue;
+
+			const FVertexFactory* VertexFactory = GetPacketVertexFactory(Packet);
+			if (!VertexFactory || !VertexFactory->IsValid())
+				continue;
+
+			const uint32 IndexCount = Packet.IndexCount ? Packet.IndexCount : VertexFactory->GetIndexBuffer()->GetIndexCount();
+			RenderTargets.Add({VertexFactory, Packet.Proxy->GetLocalToWorld(), Packet.Proxy->GetWorldToLocal().GetTransposed(),
+			                   Packet.StartIndex, IndexCount});
 		}
 	}
 
@@ -104,7 +136,7 @@ void FOutlineRenderer::OnRender(const FOutline& InOutline, const FMatrix& InView
 			FOutlineData ConstData = {Item.World, Item.NormalMatrix, ViewProj, FVector4(ViewportWidth, ViewportHeight, ExpandPixels, 0.0f)};
 			RenderCommand::BindPipelineState(Pipeline);
 			RenderCommand::UpdateBufferData(ConstantBuffer.get(), &ConstData, sizeof(ConstData));
-			RenderCommand::DrawIndexed(Item.VertexFactory->GetIndexBuffer()->GetIndexCount());
+			RenderCommand::DrawIndexed(Item.IndexCount, Item.StartIndex);
 		}
 	};
 
@@ -128,7 +160,8 @@ FOutline::FOutline()
 // FOutlineRenderer가 완전한 타입인 이 파일에서 소멸자를 정의해야 TUniquePtr가 지울 수 있다.
 FOutline::~FOutline() = default;
 
-void FOutline::Render(const FSceneView* View, const FViewportSettings& Viewport) const
+// 현재 뷰의 렌더 큐를 선택 외곽선 렌더러에 전달한다.
+void FOutline::Render(const FSceneView* View, const FViewportSettings& Viewport, const FRenderQueue& RenderQueue) const
 {
-	Renderer->OnRender(*this, View->ViewProjectionMatrix, Viewport);
+	Renderer->OnRender(*this, View->ViewProjectionMatrix, Viewport, RenderQueue);
 }

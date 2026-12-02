@@ -4,11 +4,18 @@
 #include "GameFramework/Character.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Collision/HitResult.h"
 #include "Engine/World.h"
 #include "UObject/Casts.h"
 #include <algorithm>
 #include <cmath>
+
+namespace
+{
+	// Keep the walking capsule clear of the floor before the next horizontal sweep.
+	constexpr float FloorClearance = 0.1f;
+}
 
 UCharacterMovementComponent::UCharacterMovementComponent()
 {
@@ -75,9 +82,25 @@ void UCharacterMovementComponent::PhysWalking(float DeltaTime)
 	CalcVelocity(DeltaTime, GroundFriction, BrakingDecelerationWalking);
 	Velocity.Z = 0.0f;
 
-	const FVector Delta = Velocity * DeltaTime;
+	FVector Delta = Velocity * DeltaTime;
 	if (Delta.SizeSquared() > SMALL_NUMBER)
+	{
+		FHitResult Floor;
+		float Gap;
+		if (FindFloor(FloorClearance + KINDA_SMALL_NUMBER, Floor, Gap))
+		{
+			const FVector& Normal = Floor.ImpactNormal;
+			const float WalkableFloorZ = std::cos(FMath::DegreesToRadians(WalkableFloorAngle));
+			if (Normal.Z > KINDA_SMALL_NUMBER && Normal.Z >= WalkableFloorZ)
+			{
+				const float MoveDistance = Delta.Size();
+				Delta.Z = -(Normal.X * Delta.X + Normal.Y * Delta.Y) / Normal.Z;
+				Delta *= MoveDistance / Delta.Size();
+			}
+		}
+
 		SafeMoveWithSlide(Delta, UpdatedComponent->GetWorldRotation());
+	}
 }
 
 void UCharacterMovementComponent::PhysFalling(float DeltaTime)
@@ -109,35 +132,58 @@ void UCharacterMovementComponent::PhysFalling(float DeltaTime)
 	}
 
 	// 내려가는 중: 이번 프레임에 발이 바닥을 지나치면 바닥 위에 세우고 착지
-	FHitResult Floor;
 	const float FallDistance = -DeltaZ;
-	if (FindFloor(FallDistance + KINDA_SMALL_NUMBER, Floor))
+	FHitResult Floor;
+	float Gap;
+	if (FindFloor(FallDistance + FloorClearance + KINDA_SMALL_NUMBER, Floor, Gap))
 	{
-		const float Gap = Floor.Distance - GetCapsuleHalfHeight(); // 발과 바닥 사이 (음수면 이미 묻힘)
-		if (Gap <= FallDistance)
+		float WalkableFloorZ = std::cos(FMath::DegreesToRadians(WalkableFloorAngle));
+
+		// 경사각이 너무 가파르다: 바닥을 못 찾은 것처럼 처리
+		bool bIsWalkableFloor = Floor.Normal.Z >= WalkableFloorZ;
+
+		if (bIsWalkableFloor)
 		{
-			MoveUpdatedComponent(FVector(0.0f, 0.0f, -Gap), Rotation, false, nullptr);
+			// 경사·계단을 따라 발을 바닥에 붙인다. 묻혀 있으면 위로 올린다
+			if (std::abs(Gap) > KINDA_SMALL_NUMBER)
+			{
+				MoveUpdatedComponent(FVector(0.0f, 0.0f, -Gap), Rotation, false, nullptr);
+			}
+
 			ProcessLanded(Floor);
 			return;
 		}
 	}
 
-	MoveUpdatedComponent(FVector(0.0f, 0.0f, DeltaZ), Rotation, false, nullptr);
+	SafeMoveWithSlide(FVector(0.0f, 0.0f, DeltaZ), Rotation);
 }
 
 void UCharacterMovementComponent::MaintainFloor()
 {
 	if (!CanUseFloor())
+	{
 		return;
+	}
 
 	FHitResult Floor;
-	if (FindFloor(MaxStepHeight, Floor))
+	float Gap;
+	if (FindFloor(MaxStepHeight + FloorClearance, Floor, Gap))
 	{
-		// 경사·계단을 따라 발을 바닥에 붙인다. 묻혀 있으면 위로 올린다
-		const float Gap = Floor.Distance - GetCapsuleHalfHeight();
-		if (std::abs(Gap) > KINDA_SMALL_NUMBER)
-			MoveUpdatedComponent(FVector(0.0f, 0.0f, -Gap), UpdatedComponent->GetWorldRotation(), false, nullptr);
-		return;
+		float WalkableFloorZ = std::cos(FMath::DegreesToRadians(WalkableFloorAngle));
+
+		// 경사각이 너무 가파르다: 바닥을 못 찾은 것처럼 처리
+		bool bIsWalkableFloor = Floor.Normal.Z >= WalkableFloorZ;
+
+		if (bIsWalkableFloor)
+		{
+			// 경사·계단을 따라 발을 바닥에 붙인다. 묻혀 있으면 위로 올린다
+			if (std::abs(Gap) > KINDA_SMALL_NUMBER)
+			{
+				MoveUpdatedComponent(FVector(0.0f, 0.0f, -Gap), UpdatedComponent->GetWorldRotation(), false, nullptr);
+			}
+
+			return;
+		}
 	}
 
 	// 발밑에 바닥이 없다 (절벽 끝): 떨어진다
@@ -148,16 +194,32 @@ void UCharacterMovementComponent::MaintainFloor()
 	}
 }
 
-bool UCharacterMovementComponent::FindFloor(float ExtraDistance, FHitResult& OutHit) const
+bool UCharacterMovementComponent::FindFloor(float ExtraDistance, FHitResult& OutHit, float& OutGap) const
 {
 	if (!CanUseFloor())
 		return false;
 
-	// 반지름 0 Sweep = 아래 방향 레이. 메시는 AABB 윗면, 스킨드 메시는 삼각형에 닿는다
-	const FVector Start = UpdatedComponent->GetWorldLocation();
-	const float TraceLength = GetCapsuleHalfHeight() + std::max(ExtraDistance, 0.0f);
-	return GetOwner()->GetWorld()->SweepSingle(FRay(Start, FVector(0.0f, 0.0f, -1.0f)), TraceLength, 0.0f, OutHit, GetOwner());
+	const FVector Center = UpdatedComponent->GetWorldLocation();
+	const FVector Down(0.0f, 0.0f, -1.0f);
+	const FCollisionQueryParams Params(GetOwner());
+	const float SearchDistance = std::max(ExtraDistance, 0.0f) + KINDA_SMALL_NUMBER;
+	if (const UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(UpdatedComponent))
+	{
+		// Start above the current center to find floor contact even when the shape is slightly embedded.
+		const float ProbeLift = std::max(MaxStepHeight, FloorClearance);
+		const FVector Start = Center - Down * ProbeLift;
+		const FVector End = Center + Down * SearchDistance;
+		if (!GetWorld()->SweepSingleByChannel(OutHit, Start, End, Primitive->GetWorldRotation().Quaternion(), Primitive->GetCollisionObjectType(), Primitive->GetCollisionShape(), Params) || OutHit.bStartPenetrating)
+		{
+			return false;
+		}
+		OutGap = Center.Z - OutHit.Location.Z - FloorClearance;
+		return true;
+	}
+
+	return false;
 }
+
 
 float UCharacterMovementComponent::GetCapsuleHalfHeight() const
 {

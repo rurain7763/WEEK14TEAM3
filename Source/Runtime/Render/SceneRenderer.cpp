@@ -351,7 +351,7 @@ bool FSceneRenderer::AddCorePasses(FRenderGraphBuilder& Graph, FRenderer* Render
 		if (!Graph.AddRasterPass(std::move(Sky), [this, Skybox]
 		                         {
 				if (bCorePassSucceeded)
-					Skybox->OnRender(View.ViewProjectionMatrix, View.ViewLocation); }))
+				Skybox->OnRender(View.ViewMatrix, View.ProjectionMatrix); }))
 			return false;
 	}
 
@@ -589,7 +589,8 @@ bool FSceneRenderer::AddCorePasses(FRenderGraphBuilder& Graph, FRenderer* Render
 						DecalHeaders.Add(Src);
 						FMeshDrawBatch& Header = DecalHeaders.Last();
 						Header.Items.Reset();
-						Header.Sampler = ESamplerState::LinearClamp;
+						Header.Samplers[0] = ESamplerState::LinearClamp;
+						Header.SamplerCount = 1;
 
 						// 데칼 셰이더에 이 정점 타입 변형이 없으면 받지 않는다. 헤더는 인덱스를 맞추려고 남긴다
 						if (!FRenderResourceManager::ResolveShader(DecalPipeline->Shader, Src.VertexFactory->GetType())) continue;
@@ -756,7 +757,7 @@ bool FSceneRenderer::AddCorePasses(FRenderGraphBuilder& Graph, FRenderer* Render
 	ToneMap.Name = "ToneMap";
 	ToneMap.ReadTextures = {FinalColor};
 	ToneMap.ColorAttachments = {{SceneColor, ERenderGraphLoadAction::Clear, {0.0f, 0.0f, 0.0f, 1.0f}}};
-	if (!Graph.AddRasterPass(std::move(ToneMap), [this, Renderer, bGamma = Options.bGammaCorrection, DisplayGamma = Options.DisplayGamma]
+	if (!Graph.AddRasterPass(std::move(ToneMap), [this, Renderer, bGamma = Options.bGammaCorrection, DisplayGamma = Options.DisplayGamma, ExposureEV = Options.ExposureCompensation]
 	                         {
 			if (bCorePassSucceeded)
 			{
@@ -766,6 +767,7 @@ bool FSceneRenderer::AddCorePasses(FRenderGraphBuilder& Graph, FRenderer* Render
 					FToneMapData Data{};
 					Data.InvGamma = 1.0f / std::max(DisplayGamma, 0.01f);
 					Data.bGammaCorretion = bGamma ? 1.0f : 0.0f;
+					Data.Exposure = std::exp2(ExposureEV);
 					FConstantBuffer* Constants = Renderer->GetToneMapConstants();
 					RenderCommand::UpdateBufferData(Constants, &Data, sizeof(Data));
 

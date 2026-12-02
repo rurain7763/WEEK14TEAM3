@@ -217,6 +217,10 @@ public:
 	// Slomo-hitstop
 	float GetEffectiveTimeDilation() const;
 	void StartHitStop(float Duration, float Dilation);
+	// Legacy scene override used by the base GameMode.
+	UPROPERTY()
+	FString PlayerControllerClass;
+
 	// UE AWorldSettings::TimeDilation. 게임 시간(액터 Tick·물리) 배율. 1이면 실제 속도.
 	void SetGlobalTimeDilation(float Dilation) { GlobalTimeDilation = Dilation < MinTimeDilation ? MinTimeDilation : (Dilation > MaxTimeDilation ? MaxTimeDilation : Dilation); }
 	float GetGlobalTimeDilation() const { return GlobalTimeDilation; }

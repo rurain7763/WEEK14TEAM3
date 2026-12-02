@@ -14,6 +14,12 @@ static const FAABB ConservativeBounds = FAABB(FVector(0.0f, 0.0f, 0.0f), FVector
 
 namespace
 {
+	// 텍스처에 바인딩 가능한 GPU SRV가 준비돼 있는지 확인한다.
+	bool HasValidSRV(UTexture2D* Texture)
+	{
+		return Texture && Texture->GetResource() && Texture->GetResource()->GetSRV();
+	}
+
 	float GetNormalEncoding(UTexture2D* Texture)
 	{
 		if (!Texture || !Texture->GetResource() || !Texture->GetResource()->GetSRV())
@@ -41,6 +47,76 @@ namespace
 		return (static_cast<uint64>(Group.Material->SortID) << 47) | (static_cast<uint64>(Group.Mesh->SortID) << 31);
 	}
 
+	// 지형 전용 셰이더, Splat·레이어 텍스처, 샘플러와 상수 버퍼로 배치를 조립한다.
+	bool BuildLandscapeBatch(FMeshDrawBatch& Batch, UMaterial* Material, bool bWorldNormal,
+	                         const FSceneView& View, ELightingModel LightingModel,
+	                         const void* OverrideParams, uint32 OverrideSize)
+	{
+		FPipelineState* Base = FRenderResourceManager::GetPSO(EPSOType::Landscape);
+		FShaderProgram* Shader = bWorldNormal
+		                             ? FRenderResourceManager::GetLandscapeWorldNormalShaderProgram()
+		                             : FRenderResourceManager::GetLandscapeForwardShaderProgram(LightingModel);
+		if (!Base || !Shader || !Shader->VertexShader || !Shader->PixelShader)
+			return false;
+
+		Batch.Pipeline = *Base;
+		Batch.Pipeline.Shader = Shader;
+		Batch.bUseObjectSlots = false;
+		Batch.bBindViewConstants = false;
+		Batch.ObjectBindingSlot = 0;
+		Batch.ObjectStages = EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel;
+		Batch.MaterialSlot = 2;
+		Batch.MaterialStages = EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel;
+		Batch.SamplerStages = EShaderBindFlagBits::Pixel;
+		// s0은 월드 타일링(Wrap), s1은 지형 전체 SplatMap(Clamp)으로 고정한다.
+		Batch.Samplers[0] = ESamplerState::LinearWrap;
+		Batch.Samplers[1] = ESamplerState::LinearClamp;
+		Batch.SamplerCount = 2;
+		Batch.bForceWireframe = !bWorldNormal && View.bIsWireframe;
+
+		FLandscapeMaterialConstants Params{};
+		if (OverrideParams && OverrideSize == sizeof(FLandscapeMaterialConstants))
+		{
+			std::memcpy(&Params, OverrideParams, sizeof(Params));
+		}
+		else
+		{
+			Params.BaseColor = Material->BaseColor;
+			Params.SpecularColorShininess = FVector4(Material->SpecularColor.X,
+			                                         Material->SpecularColor.Y, Material->SpecularColor.Z, std::max(1.0f, Material->Shininess));
+		}
+
+		// 조명과 버텍스 팩토리(t16 높이맵 포함) 슬롯을 피해서 t17부터 머티리얼 배열 순서대로 바인딩한다.
+		using FLayout = FLandscapeMaterialConstants;
+		constexpr uint32 FirstLandscapeSlot = 17;
+		Batch.Textures.Reserve(FLayout::TextureCount);
+		Params.WeightmapValidMask = 0u;
+		Params.AlbedoValidMask = 0u;
+		Params.FlipNormalY = Material->bFlipNormalY ? 1u : 0u;
+		for (int32 Index = 0; Index < FLayout::TextureCount; ++Index)
+		{
+			UTexture2D* Texture = Index < Material->Textures.Num() ? Material->Textures[Index] : nullptr;
+			const bool bValid = HasValidSRV(Texture);
+			if (Index >= FLayout::NormalOffset)
+			{
+				const int32 LayerIndex = Index - FLayout::NormalOffset;
+				Params.LayerNormalEncodings[LayerIndex / FLayout::ChannelsPerWeightmap][LayerIndex % FLayout::ChannelsPerWeightmap] =
+					bValid ? GetNormalEncoding(Texture) : 0.0f;
+			}
+			else if (bValid && Index >= FLayout::AlbedoOffset)
+				Params.AlbedoValidMask |= 1u << (Index - FLayout::AlbedoOffset);
+			else if (bValid)
+				Params.WeightmapValidMask |= 1u << Index;
+
+			Batch.Textures.Add({bValid ? Texture : nullptr, EShaderBindFlagBits::Pixel,
+			                    FirstLandscapeSlot + static_cast<uint32>(Index)});
+		}
+
+		std::memcpy(Batch.MaterialData.data(), &Params, sizeof(Params));
+		Batch.MaterialDataSize = sizeof(Params);
+		return true;
+	}
+
 	bool BuildBatch(FMeshDrawBatch& Batch, const FVertexFactory* VertexFactory,
 	                UMaterial* Material, EMeshPassType Pass, const FSceneView& View, ELightingModel LightingModel,
 	                const void* OverrideParams = nullptr, uint32 OverrideSize = 0)
@@ -49,6 +125,8 @@ namespace
 			return false;
 		Batch.VertexFactory = VertexFactory;
 		const bool bUsesUberShader = Pass == EMeshPassType::Forward || Pass == EMeshPassType::WorldNormal;
+		if (bUsesUberShader && Material->PSOType == EPSOType::Landscape)
+			return BuildLandscapeBatch(Batch, Material, Pass == EMeshPassType::WorldNormal, View, LightingModel, OverrideParams, OverrideSize);
 		if (bUsesUberShader)
 		{
 			const bool bWorldNormal = Pass == EMeshPassType::WorldNormal;
@@ -117,7 +195,8 @@ namespace
 					Batch.MaterialStages = EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel;
 			}
 		}
-		Batch.Sampler = Material->SamplerState;
+		Batch.Samplers[0] = Material->SamplerState;
+		Batch.SamplerCount = 1;
 		Batch.Textures.Reserve(Material->Textures.Num());
 		for (int32 Index = 0; Index < Material->Textures.Num(); ++Index)
 		{
@@ -133,7 +212,7 @@ namespace
 				Texture = nullptr;
 			if (bUsesUberShader && Index == 1 && GetNormalEncoding(Texture) <= 0.5f)
 				Texture = nullptr;
-			Batch.Textures.Add({Texture, Stages});
+			Batch.Textures.Add({Texture, Stages, static_cast<uint32>(Index)});
 		}
 		return true;
 	}
@@ -270,7 +349,8 @@ bool FMeshPassProcessor::Build(const FSceneView& View, const FRenderQueue& Queue
 		if ((Pass == EMeshPassType::BillboardOpaque) != bBillboard)
 			continue;
 		if (Pass == EMeshPassType::WorldNormal &&
-		    (!Packet.Material || Packet.Material->PSOType != EPSOType::StaticMesh_Opaque))
+		    (!Packet.Material || (Packet.Material->PSOType != EPSOType::StaticMesh_Opaque &&
+		                          Packet.Material->PSOType != EPSOType::Landscape)))
 			continue;
 		FMeshDrawBatch Batch;
 		if (!BuildBatch(Batch, GetPacketVertexFactory(Packet), Packet.Material, Pass, View,

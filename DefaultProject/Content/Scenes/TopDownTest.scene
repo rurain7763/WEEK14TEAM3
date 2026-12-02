@@ -44,7 +44,10 @@
                                         "Z": 1.0
                                     }
                                 },
-                                "Mobility": "Movable"
+                                "Mobility": "Movable",
+                                "BodyInstance": {
+                                    "bSimulatePhysics": false
+                                }
                             }
                         },
                         {
@@ -72,7 +75,10 @@
                                 },
                                 "SkeletalMesh": "FBX/knight-animated/knight-animated.skeletalmesh",
                                 "AnimBlueprintPath": "FBX/knight-animated/ABP_KnightLocomotion.animblueprint",
-                                "Mobility": "Movable"
+                                "Mobility": "Movable",
+                                "BodyInstance": {
+                                    "bSimulatePhysics": false
+                                }
                             }
                         }
                     ]

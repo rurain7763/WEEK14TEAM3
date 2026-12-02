@@ -3,8 +3,6 @@ local ProjectRoot = path.getabsolute("../..", _SCRIPT_DIR)
 -- Build events run in Build/Projects. Keep their paths relative: cmd.exe
 -- misreads the line after one that holds a non-ASCII (e.g. Korean) path,
 -- which breaks multi-line build events when the engine lives in such a folder.
--- path.getrelative is not used because it returns absolute paths when the
--- engine root is a drive root (GenerateProjects.ps1 maps non-ASCII roots to one).
 local function ProjectRelative(Path)
 	local Prefix = ProjectRoot .. "/"
 	if Path:sub(1, #Prefix):lower() ~= Prefix:lower() then
@@ -197,8 +195,27 @@ end
 
 -- 헤더 툴 (UE의 UnrealHeaderTool 역할). 엔진 코드에 의존하지 않고 std만 쓴다.
 -- KurisuEngine / KurisuEditor가 빌드 전에 이 exe로 *.generated.h를 만든다.
-HeaderTool = '"' .. ProjectRoot .. '/Build/Bin/' .. outputdir .. '/KurisuHeaderTool.exe"'
-GeneratedDir = ProjectRoot .. "/Build/Generated"
+HeaderTool = '"' .. ProjectRelative(ProjectRoot .. '/Build/Bin/' .. outputdir .. '/KurisuHeaderTool.exe') .. '"'
+GeneratedDir = ProjectRelative(ProjectRoot .. "/Build/Generated")
+
+-- 게임 프로젝트 코드 (UE의 <Project>/Source/<Project>). 엔진(Source/Runtime)과 폴더를 나눠 둔다.
+-- 엔진 lib에는 넣지 않고 에디터와 게임 exe가 직접 컴파일한다. 두 exe 모두 씬에서 이 UClass들을 읽어야 한다.
+GameProjectName = "DefaultProject"
+GameProjectSource = ProjectRoot .. "/" .. GameProjectName .. "/Source/" .. GameProjectName
+
+function ConfigureGameProjectModule()
+	files
+	{
+		GameProjectSource .. "/**.h",
+		GameProjectSource .. "/**.cpp",
+	}
+	includedirs
+	{
+		GameProjectSource,                               -- "TopDown/TopDownCharacter.h"
+		GeneratedDir .. "/" .. GameProjectName,
+	}
+	prebuildcommands { HeaderTool .. ' ' .. GameProjectName .. ' "' .. GeneratedDir .. '/' .. GameProjectName .. '" "' .. GameProjectSource .. '"' }
+end
 
 -- 게임 프로젝트 코드 (UE의 <Project>/Source/<Project>). 엔진(Source/Runtime)과 폴더를 나눠 둔다.
 -- 엔진 lib에는 넣지 않고 에디터와 게임 exe가 직접 컴파일한다. 두 exe 모두 씬에서 이 UClass들을 읽어야 한다.
@@ -291,7 +308,7 @@ project "KurisuEngine"
 	filter {}
 
 	dependson { "KurisuHeaderTool" }
-	prebuildcommands { HeaderTool .. ' Runtime "' .. GeneratedDir .. '/Runtime" "' .. ProjectRoot .. '/Source/Runtime"' }
+	prebuildcommands { HeaderTool .. ' Runtime "' .. GeneratedDir .. '\\Runtime" "' .. ProjectRelative(ProjectRoot .. '/Source/Runtime') .. '"' }
 
 	-- sol2 템플릿이 섹션 수 제한을 넘긴다
 	filter "files:**/Script/**.cpp"

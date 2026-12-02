@@ -12,7 +12,8 @@ ATopDownCharacter::ATopDownCharacter()
 	// UE 템플릿: 팔은 캐릭터가 돌아도 따라 돌지 않는다 (SetUsingAbsoluteRotation). Kurisu는 Inherit 플래그로 같은 효과를 낸다.
 	// Kurisu 피치는 아래가 +다 (FRotator::LookDirection). UE 템플릿의 -60과 같은 각도다.
 	SpringArmComponent->SetRelativeRotation(FRotator(60.0f, 0.0f, 0.0f));
-	SpringArmComponent->TargetArmLength = 800.0f;
+	// UE 템플릿은 800이다. 클릭할 수 있는 바닥이 넓게 보이도록 두 배로 띄운다.
+	SpringArmComponent->TargetArmLength = 1600.0f;
 	SpringArmComponent->bUsePawnControlRotation = false;
 	SpringArmComponent->bInheritPitch = false;
 	SpringArmComponent->bInheritYaw = false;

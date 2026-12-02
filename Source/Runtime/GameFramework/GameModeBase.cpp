@@ -34,8 +34,18 @@ APlayerController* AGameModeBase::Login(const FURL& URL)
 	const FTransform Transform = StartSpot
 	    ? FTransform(StartSpot->GetActorRotation(), StartSpot->GetActorLocation())
 	    : FTransform::Identity;
-	APlayerController* NewPlayer = Cast<APlayerController>(GetWorld()->SpawnActor(
-	    PlayerControllerClass, NAME_None, &Transform, EObjectFlags::RF_Transient));
+	UWorld* World = GetWorld();
+	UClass* ControllerClass = PlayerControllerClass;
+	if (GetClass() == AGameModeBase::StaticClass() && !World->PlayerControllerClass.empty())
+	{
+		UClass* LegacyClass = FindClass(World->PlayerControllerClass);
+		if (LegacyClass && LegacyClass->IsChildOf(APlayerController::StaticClass()))
+			ControllerClass = LegacyClass;
+		else
+			KRS_LOG(Warning, "PlayerControllerClass '{}' is not a player controller class. Using the GameMode default.", World->PlayerControllerClass);
+	}
+	APlayerController* NewPlayer = Cast<APlayerController>(World->SpawnActor(
+	    ControllerClass, NAME_None, &Transform, EObjectFlags::RF_Transient));
 	if (NewPlayer)
 		NewPlayer->StartSpot = StartSpot;
 	return NewPlayer;

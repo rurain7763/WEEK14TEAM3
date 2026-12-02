@@ -6,6 +6,7 @@
 #include "Render/RenderPacket.h"
 #include "Render/GeometryGenerator.h"
 #include "Collision/HitResult.h"
+#include "Collision/CollisionTypes.h"
 #include "Core/Delegate/Delegate.h"
 #include "Physics/BodyInstance.h"
 #include "NavigationSystem/NavRelevantInterface.h"
@@ -49,6 +50,8 @@ public:
 	virtual void BeginPlay() override;
 	// 물리 결과 회수 후 호출. 물리 바디가 없는 Primitive는 처리하지 않는다.
 	virtual void SyncComponentToRBPhysics();
+	void EnablePhysicsPoseInterpolation() { bInterpolatePhysicsPose = true; }
+	bool ShouldInterpolatePhysicsPose() const { return bInterpolatePhysicsPose; }
 	virtual UBodySetup* GetBodySetup() const { return nullptr; }
 	const FBodyInstance& GetBodyInstance() const { return BodyInstance; }
 	FBodyInstance& GetBodyInstance() { return BodyInstance; }
@@ -139,6 +142,7 @@ public:
 	virtual void OnTransformDirty() override;
 
 	virtual bool MoveComponent(const FVector& Delta, const FRotator& NewRotation, bool bSweep, FHitResult* Hit = nullptr) override;
+	virtual FCollisionShape GetCollisionShape() const;
 
 	virtual void PostEditChangeProperty(const FProperty& Property) override;
 
@@ -230,6 +234,7 @@ private:
 	FVector PhysicsScale = FVector(1, 1, 1);
 	EComponentMobility PhysicsMobility = EComponentMobility::Movable;
 	bool bApplyingPhysicsTransform = false;
+	bool bInterpolatePhysicsPose = false;
 	friend class FScene;
 	FPrimitiveSceneProxy* SceneProxy = nullptr;
 };

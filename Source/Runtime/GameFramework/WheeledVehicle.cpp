@@ -6,6 +6,8 @@
 #include "Asset/AssetManager.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Engine/World.h"
+#include "Physics/PhysScene.h"
 #include "Render/Material.h"
 
 
@@ -59,6 +61,8 @@ AWheeledVehicle::AWheeledVehicle()
 	// 움직임 컴포넌트는 루트를 UpdatedComponent로 잡고, 루트의 스케일이 1이라 바퀴 자세를 그대로 쓸 수 있다.
 	Chassis = CreateDefaultSubobject<UBoxComponent>("Chassis");
 	SetRootComponent(Chassis);
+	Chassis->EnablePhysicsPoseInterpolation();
+	PrimaryActorTick.TickGroup = ETickingGroup::PostPhysics;
 	Chassis->BoxExtent = FVector(225.0f, 90.0f, 40.0f);
 	// UE의 Vehicle 프리셋(Vehicle 채널). 시뮬레이션하는 바디라 땅과 충돌한다.
 	Chassis->SetCollisionProfileName(FName("Vehicle"));
@@ -135,6 +139,7 @@ AWheeledVehicle::AWheeledVehicle()
 	// 암은 섀시의 Yaw만 따라가고(기울어져도 시점은 수평) 살짝 내려다본다.
 	SpringArm = CreateDefaultSubobject<USpringArmComponent>("SpringArm");
 	SpringArm->SetupAttachment(Chassis);
+	SpringArm->PrimaryComponentTick.TickGroup = ETickingGroup::PostUpdateWork;
 	// 뒤쪽 위에서 비스듬히 내려다본다. 차는 화면 아래쪽에, 앞 도로는 화면 가운데에 온다.
 	// 이 엔진의 Pitch는 +가 아래를 본다 (FRotator::LookDirection: Pitch = atan2(-Z, 수평)). UE와 부호가 반대다.
 	SpringArm->TargetArmLength = 700.0f;
@@ -153,12 +158,22 @@ AWheeledVehicle::AWheeledVehicle()
 	Camera->SetExternalInputManaged(true);
 	Camera->bUsePawnControlRotation = false;
 
+	VisualParts = Chassis->GetAttachChildren();
+	VisualRoot = CreateDefaultSubobject<USceneComponent>("VisualRoot");
+	VisualRoot->SetupAttachment(Chassis);
+
 	ApplyWheelRestPose();
 }
 
 void AWheeledVehicle::BeginPlay()
 {
 	Super::BeginPlay();
+	// Keep serialized attachments compatible with scenes saved before VisualRoot existed.
+	for (USceneComponent* Part : VisualParts)
+	{
+		if (Part->GetAttachParent() == Chassis)
+			Part->SetupAttachment(VisualRoot);
+	}
 	// 에디터에서 바꾼 WheelSetups(위치, 반지름, 폭)를 플레이가 시작될 때 화면 바퀴에 반영한다.
 	ApplyWheelRestPose();
 	AppliedSetupRevision = VehicleMovement ? VehicleMovement->GetSetupRevision() : 0;
@@ -167,6 +182,16 @@ void AWheeledVehicle::BeginPlay()
 void AWheeledVehicle::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	FTransform VisualOffset = FTransform::Identity;
+	FTransform WorldPose;
+	if (const FPhysScene* Scene = GetWorld()->GetPhysicsScene();
+	    Scene && Scene->GetInterpolatedBodyPose(Chassis->GetBodyInstance(), WorldPose))
+	{
+		const FTransform& ChassisPose = Chassis->GetTransform();
+		WorldPose.Scale = ChassisPose.Scale;
+		VisualOffset = WorldPose.GetRelativeTransform(ChassisPose);
+	}
+	VisualRoot->SetTransform(VisualOffset);
 	// 설정이 통째로 바뀌어(NotifySetupChanged) 바퀴 크기와 위치가 달라졌으면 화면 바퀴를 다시 맞춘다.
 	if (VehicleMovement && AppliedSetupRevision != VehicleMovement->GetSetupRevision())
 	{

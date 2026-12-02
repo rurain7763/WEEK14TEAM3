@@ -11,6 +11,7 @@
 #include "UI/UIDrawList.h"
 
 #include <functional>
+#include <optional>
 
 class UWorld;
 class UUserWidget;
@@ -122,6 +123,13 @@ private:
 	UWorld* World = nullptr;
 	UGameInstance* GameInstance = nullptr;
 	UCameraComponent* CameraComponent = nullptr;
+	struct FPickingView
+	{
+		FMatrix InverseViewProjection;
+		FVector CameraLocation;
+		bool bPerspective;
+	};
+	std::optional<FPickingView> PickingView;
 
 	// 렌더 타깃 버퍼
 	FRect Rect{};
