@@ -50,8 +50,6 @@ bool UGameEngine::Init()
 
 	UIRenderer = MakeUnique<FUIRenderer>();
 	UIRenderer->Init();
-	MoviePlayer.SetupLoadingScreen({Settings.LoadingScreenImage});
-	MoviePlayer.Initialize();
 
 	UGameInstance* GameInstance = NewObject<UGameInstance>(this);
 	if (!GameInstance)
@@ -68,6 +66,9 @@ bool UGameEngine::Init()
 		UIRenderer.reset();
 		return false;
 	}
+
+	MoviePlayer.SetupLoadingScreen({Settings.LoadingScreenImage});
+	MoviePlayer.Initialize(GetEngineLoop(), *UIRenderer);
 	return true;
 }
 

@@ -1,0 +1,922 @@
+{
+  "Version": 6,
+  "World": {
+    "PersistentLevel": {
+      "Actors": [
+        {
+          "Class": "AWorldSettings",
+          "Name": "WorldSettings",
+          "Properties": {
+            "DefaultGameMode": "ATopDownGameMode"
+          },
+          "Components": []
+        },
+        {
+          "Class": "ATopDownCharacter",
+          "Name": "TopDownCharacter",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "AutoPossessPlayer": "Player0"
+          },
+          "RootComponentName": "CapsuleComponent",
+          "Components": [
+            {
+              "Class": "UCapsuleComponent",
+              "DefaultSubobjectName": "CapsuleComponent",
+              "Name": "CapsuleComponent",
+              "Parent": "",
+              "Properties": {
+                "Transform": {
+                  "Location": {
+                    "X": -1000.0,
+                    "Y": -1000.0,
+                    "Z": 110.0
+                  },
+                  "Rotation": {
+                    "Pitch": 0.0,
+                    "Yaw": 0.0,
+                    "Roll": 0.0
+                  },
+                  "Scale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  }
+                },
+                "Mobility": "Movable"
+              }
+            },
+            {
+              "Class": "USkeletalMeshComponent",
+              "DefaultSubobjectName": "SkeletalMeshComponent",
+              "Name": "SkeletalMeshComponent",
+              "Parent": "CapsuleComponent",
+              "Properties": {
+                "Transform": {
+                  "Location": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": -100.0
+                  },
+                  "Rotation": {
+                    "Pitch": 0.0,
+                    "Yaw": 0.0,
+                    "Roll": 0.0
+                  },
+                  "Scale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  }
+                },
+                "SkeletalMesh": "FBX/knight-animated/knight-animated.skeletalmesh",
+                "AnimBlueprintPath": "FBX/knight-animated/ABP_KnightLocomotion.animblueprint",
+                "Mobility": "Movable"
+              }
+            }
+          ]
+        },
+        {
+          "Class": "ADirectionalLightActor",
+          "Components": [
+            {
+              "Class": "UDirectionalLightComponent",
+              "DefaultSubobjectName": "UDirectionalLightComponent",
+              "Name": "UDirectionalLightComponent",
+              "Parent": "",
+              "Properties": {
+                "AngularRadiusDegrees": 0.75,
+                "CascadeDistributionExponent": 2.5999999046325684,
+                "CascadeTransitionFraction": 0.30000001192092896,
+                "DynamicShadowCascades": 4,
+                "DynamicShadowDistanceMovableLight": 30000.0,
+                "Intensity": 1.0,
+                "LightColor": 4294967295,
+                "Mobility": "Movable",
+                "ShadowBias": 0.5,
+                "ShadowDistanceFadeoutFraction": 0.10000000149011612,
+                "ShadowResolutionScale": 1.0,
+                "ShadowSharpen": 0.0,
+                "ShadowSlopeBias": 0.5,
+                "Transform": {
+                  "Location": {
+                    "X": 49.46839904785156,
+                    "Y": -52.276153564453125,
+                    "Z": -46.52972412109375
+                  },
+                  "Rotation": {
+                    "Pitch": 35.0,
+                    "Roll": 0.0,
+                    "Yaw": 0.0
+                  },
+                  "Scale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  }
+                },
+                "bAutoActivate": true,
+                "bCastShadows": true,
+                "bHiddenInGame": false,
+                "bVisible": true
+              }
+            },
+            {
+              "Class": "UBillboardComponent",
+              "DefaultSubobjectName": "UBillboardComponent",
+              "Material": {
+                "Base": "BillboardMaterial",
+                "Instance": {
+                  "BaseColor": {
+                    "W": 1.0,
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  },
+                  "BlendState": "Opaque",
+                  "FlipNormalY": false,
+                  "PSOType": 12,
+                  "Properties": {},
+                  "SamplerState": "LinearClamp",
+                  "Shininess": 32.0,
+                  "SpecularColor": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  },
+                  "Textures": [
+                    "Engine/Icons/Directional.png"
+                  ],
+                  "UVScrollSpeed": [
+                    0.0,
+                    0.0
+                  ]
+                }
+              },
+              "Name": "UBillboardComponent",
+              "Parent": "UDirectionalLightComponent",
+              "Properties": {
+                "BodyInstance": {
+                  "AngularDamping": 0.0,
+                  "COMNudge": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "CollisionEnabled": "NoCollision",
+                  "CollisionProfileName": "Custom",
+                  "CollisionResponses": {
+                    "Camera": "ECR_Block",
+                    "Destructible": "ECR_Block",
+                    "GameTraceChannel1": "ECR_Block",
+                    "GameTraceChannel2": "ECR_Block",
+                    "GameTraceChannel3": "ECR_Block",
+                    "GameTraceChannel4": "ECR_Block",
+                    "Pawn": "ECR_Block",
+                    "PhysicsBody": "ECR_Block",
+                    "Vehicle": "ECR_Block",
+                    "Visibility": "ECR_Block",
+                    "WorldDynamic": "ECR_Block",
+                    "WorldStatic": "ECR_Block"
+                  },
+                  "InertiaTensorScale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  },
+                  "LinearDamping": 0.009999999776482582,
+                  "MassInKgOverride": 1.0,
+                  "ObjectType": "ECC_WorldDynamic",
+                  "PhysMaterialOverride": {},
+                  "PositionSolverIterationCount": 8,
+                  "VelocitySolverIterationCount": 1,
+                  "bEnableGravity": true,
+                  "bNotifyRigidBodyCollision": false,
+                  "bOverrideMass": true,
+                  "bSimulatePhysics": true
+                },
+                "Mobility": "Movable",
+                "Transform": {
+                  "Location": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "Rotation": {
+                    "Pitch": 0.0,
+                    "Roll": 0.0,
+                    "Yaw": 0.0
+                  },
+                  "Scale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  }
+                },
+                "bAutoActivate": true,
+                "bBlockComponent": false,
+                "bCastShadow": false,
+                "bGenerateOverlapEvents": true,
+                "bHiddenInGame": true,
+                "bReceiveShadow": false,
+                "bReceivesDecals": true,
+                "bUseDefaultCollision": false,
+                "bVisible": true
+              }
+            },
+            {
+              "Class": "UStaticMeshComponent",
+              "DefaultSubobjectName": "UArrowComponent",
+              "Name": "UArrowComponent",
+              "OverrideMaterials": [
+                {
+                  "Asset": "EditorArrowMaterial"
+                }
+              ],
+              "Parent": "UDirectionalLightComponent",
+              "Properties": {
+                "BodyInstance": {
+                  "AngularDamping": 0.0,
+                  "COMNudge": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "CollisionEnabled": "NoCollision",
+                  "CollisionProfileName": "Custom",
+                  "CollisionResponses": {
+                    "Camera": "ECR_Block",
+                    "Destructible": "ECR_Block",
+                    "GameTraceChannel1": "ECR_Block",
+                    "GameTraceChannel2": "ECR_Block",
+                    "GameTraceChannel3": "ECR_Block",
+                    "GameTraceChannel4": "ECR_Block",
+                    "Pawn": "ECR_Block",
+                    "PhysicsBody": "ECR_Block",
+                    "Vehicle": "ECR_Block",
+                    "Visibility": "ECR_Block",
+                    "WorldDynamic": "ECR_Block",
+                    "WorldStatic": "ECR_Block"
+                  },
+                  "InertiaTensorScale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  },
+                  "LinearDamping": 0.009999999776482582,
+                  "MassInKgOverride": 1.0,
+                  "ObjectType": "ECC_WorldDynamic",
+                  "PhysMaterialOverride": {},
+                  "PositionSolverIterationCount": 8,
+                  "VelocitySolverIterationCount": 1,
+                  "bEnableGravity": true,
+                  "bNotifyRigidBodyCollision": false,
+                  "bOverrideMass": true,
+                  "bSimulatePhysics": true
+                },
+                "Mobility": "Movable",
+                "StaticMesh": "Arrow",
+                "Transform": {
+                  "Location": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "Rotation": {
+                    "Pitch": 90.0,
+                    "Roll": 0.0,
+                    "Yaw": 0.0
+                  },
+                  "Scale": {
+                    "X": 0.30000001192092896,
+                    "Y": 0.30000001192092896,
+                    "Z": 0.5
+                  }
+                },
+                "bAutoActivate": true,
+                "bBlockComponent": false,
+                "bCastShadow": false,
+                "bGenerateOverlapEvents": true,
+                "bHiddenInGame": true,
+                "bReceiveShadow": false,
+                "bReceivesDecals": true,
+                "bUseDefaultCollision": false,
+                "bVisible": true
+              }
+            }
+          ],
+          "Name": "ADirectionalLightActor_0",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "ScriptPath": "",
+            "bActorEnableCollision": true
+          },
+          "RootComponentName": "UDirectionalLightComponent"
+        },
+        {
+          "Class": "AStaticMeshActor",
+          "Components": [
+            {
+              "Class": "UStaticMeshComponent",
+              "DefaultSubobjectName": "UStaticMeshComponent",
+              "Name": "UStaticMeshComponent",
+              "OverrideMaterials": [],
+              "Parent": "",
+              "Properties": {
+                "BodyInstance": {
+                  "AngularDamping": 0.0,
+                  "COMNudge": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "CollisionEnabled": "QueryAndPhysics",
+                  "CollisionProfileName": "BlockAll",
+                  "CollisionResponses": {
+                    "Camera": "ECR_Block",
+                    "Destructible": "ECR_Block",
+                    "GameTraceChannel1": "ECR_Block",
+                    "GameTraceChannel2": "ECR_Block",
+                    "GameTraceChannel3": "ECR_Block",
+                    "GameTraceChannel4": "ECR_Block",
+                    "Pawn": "ECR_Block",
+                    "PhysicsBody": "ECR_Block",
+                    "Vehicle": "ECR_Block",
+                    "Visibility": "ECR_Block",
+                    "WorldDynamic": "ECR_Block",
+                    "WorldStatic": "ECR_Block"
+                  },
+                  "InertiaTensorScale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  },
+                  "LinearDamping": 0.009999999776482582,
+                  "MassInKgOverride": 1.0,
+                  "ObjectType": "ECC_WorldStatic",
+                  "PhysMaterialOverride": {},
+                  "PositionSolverIterationCount": 8,
+                  "VelocitySolverIterationCount": 1,
+                  "bEnableGravity": true,
+                  "bNotifyRigidBodyCollision": false,
+                  "bOverrideMass": true,
+                  "bSimulatePhysics": false
+                },
+                "Mobility": "Static",
+                "StaticMesh": "Cube",
+                "Transform": {
+                  "Location": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": -50.0
+                  },
+                  "Rotation": {
+                    "Pitch": 0.0,
+                    "Yaw": 0.0,
+                    "Roll": 0.0
+                  },
+                  "Scale": {
+                    "X": 30.0,
+                    "Y": 30.0,
+                    "Z": 1.0
+                  }
+                },
+                "bAutoActivate": true,
+                "bBlockComponent": false,
+                "bCastShadow": true,
+                "bGenerateOverlapEvents": true,
+                "bHiddenInGame": false,
+                "bReceiveShadow": true,
+                "bReceivesDecals": true,
+                "bUseDefaultCollision": false,
+                "bVisible": true
+              }
+            }
+          ],
+          "Name": "Floor",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "ScriptPath": "",
+            "bActorEnableCollision": true
+          },
+          "RootComponentName": "UStaticMeshComponent"
+        },
+        {
+          "Class": "AStaticMeshActor",
+          "Components": [
+            {
+              "Class": "UStaticMeshComponent",
+              "DefaultSubobjectName": "UStaticMeshComponent",
+              "Name": "UStaticMeshComponent",
+              "OverrideMaterials": [],
+              "Parent": "",
+              "Properties": {
+                "BodyInstance": {
+                  "AngularDamping": 0.0,
+                  "COMNudge": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "CollisionEnabled": "QueryAndPhysics",
+                  "CollisionProfileName": "BlockAll",
+                  "CollisionResponses": {
+                    "Camera": "ECR_Block",
+                    "Destructible": "ECR_Block",
+                    "GameTraceChannel1": "ECR_Block",
+                    "GameTraceChannel2": "ECR_Block",
+                    "GameTraceChannel3": "ECR_Block",
+                    "GameTraceChannel4": "ECR_Block",
+                    "Pawn": "ECR_Block",
+                    "PhysicsBody": "ECR_Block",
+                    "Vehicle": "ECR_Block",
+                    "Visibility": "ECR_Block",
+                    "WorldDynamic": "ECR_Block",
+                    "WorldStatic": "ECR_Block"
+                  },
+                  "InertiaTensorScale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  },
+                  "LinearDamping": 0.009999999776482582,
+                  "MassInKgOverride": 1.0,
+                  "ObjectType": "ECC_WorldStatic",
+                  "PhysMaterialOverride": {},
+                  "PositionSolverIterationCount": 8,
+                  "VelocitySolverIterationCount": 1,
+                  "bEnableGravity": true,
+                  "bNotifyRigidBodyCollision": false,
+                  "bOverrideMass": true,
+                  "bSimulatePhysics": false
+                },
+                "Mobility": "Static",
+                "StaticMesh": "Cube",
+                "Transform": {
+                  "Location": {
+                    "X": 300.0,
+                    "Y": -200.0,
+                    "Z": 100.0
+                  },
+                  "Rotation": {
+                    "Pitch": 0.0,
+                    "Yaw": 0.0,
+                    "Roll": 0.0
+                  },
+                  "Scale": {
+                    "X": 1.0,
+                    "Y": 16.0,
+                    "Z": 2.0
+                  }
+                },
+                "bAutoActivate": true,
+                "bBlockComponent": false,
+                "bCastShadow": true,
+                "bGenerateOverlapEvents": true,
+                "bHiddenInGame": false,
+                "bReceiveShadow": true,
+                "bReceivesDecals": true,
+                "bUseDefaultCollision": false,
+                "bVisible": true
+              }
+            }
+          ],
+          "Name": "Wall_Long",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "ScriptPath": "",
+            "bActorEnableCollision": true
+          },
+          "RootComponentName": "UStaticMeshComponent"
+        },
+        {
+          "Class": "AStaticMeshActor",
+          "Components": [
+            {
+              "Class": "UStaticMeshComponent",
+              "DefaultSubobjectName": "UStaticMeshComponent",
+              "Name": "UStaticMeshComponent",
+              "OverrideMaterials": [],
+              "Parent": "",
+              "Properties": {
+                "BodyInstance": {
+                  "AngularDamping": 0.0,
+                  "COMNudge": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "CollisionEnabled": "QueryAndPhysics",
+                  "CollisionProfileName": "BlockAll",
+                  "CollisionResponses": {
+                    "Camera": "ECR_Block",
+                    "Destructible": "ECR_Block",
+                    "GameTraceChannel1": "ECR_Block",
+                    "GameTraceChannel2": "ECR_Block",
+                    "GameTraceChannel3": "ECR_Block",
+                    "GameTraceChannel4": "ECR_Block",
+                    "Pawn": "ECR_Block",
+                    "PhysicsBody": "ECR_Block",
+                    "Vehicle": "ECR_Block",
+                    "Visibility": "ECR_Block",
+                    "WorldDynamic": "ECR_Block",
+                    "WorldStatic": "ECR_Block"
+                  },
+                  "InertiaTensorScale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  },
+                  "LinearDamping": 0.009999999776482582,
+                  "MassInKgOverride": 1.0,
+                  "ObjectType": "ECC_WorldStatic",
+                  "PhysMaterialOverride": {},
+                  "PositionSolverIterationCount": 8,
+                  "VelocitySolverIterationCount": 1,
+                  "bEnableGravity": true,
+                  "bNotifyRigidBodyCollision": false,
+                  "bOverrideMass": true,
+                  "bSimulatePhysics": false
+                },
+                "Mobility": "Static",
+                "StaticMesh": "Cube",
+                "Transform": {
+                  "Location": {
+                    "X": -500.0,
+                    "Y": 500.0,
+                    "Z": 100.0
+                  },
+                  "Rotation": {
+                    "Pitch": 0.0,
+                    "Yaw": 0.0,
+                    "Roll": 0.0
+                  },
+                  "Scale": {
+                    "X": 10.0,
+                    "Y": 1.0,
+                    "Z": 2.0
+                  }
+                },
+                "bAutoActivate": true,
+                "bBlockComponent": false,
+                "bCastShadow": true,
+                "bGenerateOverlapEvents": true,
+                "bHiddenInGame": false,
+                "bReceiveShadow": true,
+                "bReceivesDecals": true,
+                "bUseDefaultCollision": false,
+                "bVisible": true
+              }
+            }
+          ],
+          "Name": "Wall_Short",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "ScriptPath": "",
+            "bActorEnableCollision": true
+          },
+          "RootComponentName": "UStaticMeshComponent"
+        },
+        {
+          "Class": "AStaticMeshActor",
+          "Components": [
+            {
+              "Class": "UStaticMeshComponent",
+              "DefaultSubobjectName": "UStaticMeshComponent",
+              "Name": "UStaticMeshComponent",
+              "OverrideMaterials": [],
+              "Parent": "",
+              "Properties": {
+                "BodyInstance": {
+                  "AngularDamping": 0.0,
+                  "COMNudge": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "CollisionEnabled": "QueryAndPhysics",
+                  "CollisionProfileName": "BlockAll",
+                  "CollisionResponses": {
+                    "Camera": "ECR_Block",
+                    "Destructible": "ECR_Block",
+                    "GameTraceChannel1": "ECR_Block",
+                    "GameTraceChannel2": "ECR_Block",
+                    "GameTraceChannel3": "ECR_Block",
+                    "GameTraceChannel4": "ECR_Block",
+                    "Pawn": "ECR_Block",
+                    "PhysicsBody": "ECR_Block",
+                    "Vehicle": "ECR_Block",
+                    "Visibility": "ECR_Block",
+                    "WorldDynamic": "ECR_Block",
+                    "WorldStatic": "ECR_Block"
+                  },
+                  "InertiaTensorScale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  },
+                  "LinearDamping": 0.009999999776482582,
+                  "MassInKgOverride": 1.0,
+                  "ObjectType": "ECC_WorldStatic",
+                  "PhysMaterialOverride": {},
+                  "PositionSolverIterationCount": 8,
+                  "VelocitySolverIterationCount": 1,
+                  "bEnableGravity": true,
+                  "bNotifyRigidBodyCollision": false,
+                  "bOverrideMass": true,
+                  "bSimulatePhysics": false
+                },
+                "Mobility": "Static",
+                "StaticMesh": "Cube",
+                "Transform": {
+                  "Location": {
+                    "X": -600.0,
+                    "Y": -600.0,
+                    "Z": 75.0
+                  },
+                  "Rotation": {
+                    "Pitch": 0.0,
+                    "Yaw": 0.0,
+                    "Roll": 0.0
+                  },
+                  "Scale": {
+                    "X": 3.0,
+                    "Y": 3.0,
+                    "Z": 1.5
+                  }
+                },
+                "bAutoActivate": true,
+                "bBlockComponent": false,
+                "bCastShadow": true,
+                "bGenerateOverlapEvents": true,
+                "bHiddenInGame": false,
+                "bReceiveShadow": true,
+                "bReceivesDecals": true,
+                "bUseDefaultCollision": false,
+                "bVisible": true
+              }
+            }
+          ],
+          "Name": "Box",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "ScriptPath": "",
+            "bActorEnableCollision": true
+          },
+          "RootComponentName": "UStaticMeshComponent"
+        },
+        {
+          "Class": "ANavMeshBoundsVolume",
+          "Components": [
+            {
+              "Class": "UBrushComponent",
+              "DefaultSubobjectName": "BrushComponent",
+              "Name": "BrushComponent",
+              "Parent": "",
+              "Properties": {
+                "BodyInstance": {
+                  "AngularDamping": 0.0,
+                  "COMNudge": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "CollisionEnabled": "NoCollision",
+                  "CollisionProfileName": "NoCollision",
+                  "CollisionResponses": {
+                    "Camera": "ECR_Ignore",
+                    "Destructible": "ECR_Ignore",
+                    "GameTraceChannel1": "ECR_Ignore",
+                    "GameTraceChannel2": "ECR_Ignore",
+                    "GameTraceChannel3": "ECR_Ignore",
+                    "GameTraceChannel4": "ECR_Ignore",
+                    "Pawn": "ECR_Ignore",
+                    "PhysicsBody": "ECR_Ignore",
+                    "Vehicle": "ECR_Ignore",
+                    "Visibility": "ECR_Ignore",
+                    "WorldDynamic": "ECR_Ignore",
+                    "WorldStatic": "ECR_Ignore"
+                  },
+                  "InertiaTensorScale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  },
+                  "LinearDamping": 0.009999999776482582,
+                  "MassInKgOverride": 1.0,
+                  "ObjectType": "ECC_WorldStatic",
+                  "PhysMaterialOverride": {},
+                  "PositionSolverIterationCount": 8,
+                  "VelocitySolverIterationCount": 1,
+                  "bEnableGravity": true,
+                  "bNotifyRigidBodyCollision": false,
+                  "bOverrideMass": true,
+                  "bSimulatePhysics": true
+                },
+                "Mobility": "Movable",
+                "Transform": {
+                  "Location": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 100.0
+                  },
+                  "Rotation": {
+                    "Pitch": 0.0,
+                    "Yaw": 0.0,
+                    "Roll": 0.0
+                  },
+                  "Scale": {
+                    "X": 15.5,
+                    "Y": 15.5,
+                    "Z": 3.0
+                  }
+                },
+                "bAutoActivate": true,
+                "bBlockComponent": false,
+                "bCastShadow": false,
+                "bGenerateOverlapEvents": true,
+                "bHiddenInGame": false,
+                "bReceiveShadow": false,
+                "bReceivesDecals": true,
+                "bUseDefaultCollision": false,
+                "bVisible": true
+              }
+            }
+          ],
+          "Name": "NavBounds",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "ScriptPath": "",
+            "bActorEnableCollision": true
+          },
+          "RootComponentName": "BrushComponent"
+        },
+        {
+          "Class": "ARecastNavMesh",
+          "Components": [
+            {
+              "Class": "USceneComponent",
+              "DefaultSubobjectName": "RootComponent",
+              "Name": "RootComponent",
+              "Parent": "",
+              "Properties": {
+                "Mobility": "Movable",
+                "Transform": {
+                  "Location": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "Rotation": {
+                    "Pitch": 0.0,
+                    "Roll": 0.0,
+                    "Yaw": 0.0
+                  },
+                  "Scale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  }
+                },
+                "bAutoActivate": true,
+                "bHiddenInGame": false,
+                "bVisible": true
+              }
+            },
+            {
+              "Class": "UNavMeshRenderingComponent",
+              "DefaultSubobjectName": "NavMeshRenderingComponent",
+              "Name": "NavMeshRenderingComponent",
+              "Parent": "RootComponent",
+              "Properties": {
+                "BodyInstance": {
+                  "AngularDamping": 0.0,
+                  "COMNudge": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "CollisionEnabled": "NoCollision",
+                  "CollisionProfileName": "NoCollision",
+                  "CollisionResponses": {
+                    "Camera": "ECR_Ignore",
+                    "Destructible": "ECR_Ignore",
+                    "GameTraceChannel1": "ECR_Ignore",
+                    "GameTraceChannel2": "ECR_Ignore",
+                    "GameTraceChannel3": "ECR_Ignore",
+                    "GameTraceChannel4": "ECR_Ignore",
+                    "Pawn": "ECR_Ignore",
+                    "PhysicsBody": "ECR_Ignore",
+                    "Vehicle": "ECR_Ignore",
+                    "Visibility": "ECR_Ignore",
+                    "WorldDynamic": "ECR_Ignore",
+                    "WorldStatic": "ECR_Ignore"
+                  },
+                  "InertiaTensorScale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  },
+                  "LinearDamping": 0.009999999776482582,
+                  "MassInKgOverride": 1.0,
+                  "ObjectType": "ECC_WorldStatic",
+                  "PhysMaterialOverride": {},
+                  "PositionSolverIterationCount": 8,
+                  "VelocitySolverIterationCount": 1,
+                  "bEnableGravity": true,
+                  "bNotifyRigidBodyCollision": false,
+                  "bOverrideMass": true,
+                  "bSimulatePhysics": true
+                },
+                "Mobility": "Movable",
+                "Transform": {
+                  "Location": {
+                    "X": 0.0,
+                    "Y": 0.0,
+                    "Z": 0.0
+                  },
+                  "Rotation": {
+                    "Pitch": 0.0,
+                    "Roll": 0.0,
+                    "Yaw": 0.0
+                  },
+                  "Scale": {
+                    "X": 1.0,
+                    "Y": 1.0,
+                    "Z": 1.0
+                  }
+                },
+                "bAutoActivate": true,
+                "bBlockComponent": false,
+                "bCastShadow": false,
+                "bGenerateOverlapEvents": true,
+                "bHiddenInGame": false,
+                "bReceiveShadow": false,
+                "bReceivesDecals": false,
+                "bUseDefaultCollision": false,
+                "bVisible": true
+              }
+            }
+          ],
+          "Name": "RecastNavMesh-Default",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "AgentHeight": 144.0,
+            "AgentMaxSlope": 44.0,
+            "AgentMaxStepHeight": 45.0,
+            "AgentRadius": 50.0,
+            "CellHeight": 10.0,
+            "CellSize": 19.0,
+            "DrawOffset": 10.0,
+            "MaxSimplificationError": 1.2999999523162842,
+            "MergeRegionSize": 400.0,
+            "MinRegionArea": 0.0,
+            "ScriptPath": "",
+            "TileSizeUU": 1000.0,
+            "bActorEnableCollision": true
+          },
+          "RootComponentName": "RootComponent"
+        },
+        {
+          "Class": "AActor",
+          "Name": "WorldTravelDemo",
+          "ParentActor": "",
+          "ParentComponent": "",
+          "Properties": {
+            "bActorEnableCollision": false
+          },
+          "RootComponentName": "DefaultSceneRoot",
+          "Components": [
+            {
+              "Class": "USceneComponent",
+              "DefaultSubobjectName": "DefaultSceneRoot",
+              "Name": "DefaultSceneRoot",
+              "Parent": "",
+              "Properties": {}
+            },
+            {
+              "Class": "UScriptComponent",
+              "DefaultSubobjectName": "",
+              "Name": "TravelScript",
+              "Parent": "",
+              "Properties": {
+                "ScriptPath": "Content/Scripts/WorldTravelDemo.lua",
+                "bAutoActivate": true
+              }
+            }
+          ]
+        }
+      ],
+      "Properties": {}
+    },
+    "Properties": {}
+  }
+}

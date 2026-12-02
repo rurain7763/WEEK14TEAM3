@@ -297,7 +297,7 @@ void FEngineLoop::Tick()
 	}
 	{
 		SCOPE_CYCLE_COUNTER(STAT_Present);
-		Swapchain->SwapBuffers(Config.SyncInterval);
+		Present();
 	}
 
 	// EngineTimer는 DeltaTime을 0.1초로 자르므로 표시용 시간은 사이클로 따로 잰다.
@@ -362,6 +362,11 @@ void FEngineLoop::BeginBackbufferPass()
 void FEngineLoop::EndBackbufferPass()
 {
 	RenderCommand::EndRenderPass();
+}
+
+void FEngineLoop::Present()
+{
+	Swapchain->SwapBuffers(Config.SyncInterval);
 }
 
 uint32 FEngineLoop::GetViewportWidth() const

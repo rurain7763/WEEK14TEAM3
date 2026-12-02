@@ -39,6 +39,7 @@ public:
 	// 백버퍼(+깊이 버퍼)를 렌더 타깃으로 열고 불투명 3D 기본 상태를 설정한다.
 	void BeginBackbufferPass();
 	void EndBackbufferPass();
+	void Present();
 
 	FRenderDevice* GetRenderDevice() const { return RenderDevice.get(); }
 	FRenderer* GetRenderer() const { return Renderer.get(); }
